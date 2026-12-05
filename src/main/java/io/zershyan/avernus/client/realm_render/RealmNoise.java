@@ -8,10 +8,12 @@ import org.jetbrains.annotations.Nullable;
 import static org.lwjgl.opengl.GL11.*;
 
 /**
- * 256² 平铺噪声纹理：G 为逐格随机值，R 为 G 偏移 (37, 17) 后的值，单次线性采样即可插值 3D 值噪声；B、A 为独立白噪声。
+ * 256² 平铺噪声纹理：G 为逐格随机值，R 为 G 偏移 (37, 17) 后的值，单次线性采样即可插值 3D 值噪声；
+ * R/G 通道按 64 格循环平铺，使 4096 格取模的相机坐标在 1/64 整数倍频率下严格无缝；B、A 为独立白噪声。
  */
 final class RealmNoise {
     static final int SIZE = 256;
+    private static final int VALUE_TILE = 64;
 
     private static @Nullable DynamicTexture texture;
 
@@ -45,7 +47,8 @@ final class RealmNoise {
     }
 
     private static int random(int x, int y, int channel) {
-        int h = (x & SIZE - 1) * 0x27D4EB2D ^ (y & SIZE - 1) * 0x165667B1 ^ channel * 0x9E3779B9;
+        int mask = (channel == 0 ? VALUE_TILE : SIZE) - 1;
+        int h = (x & mask) * 0x27D4EB2D ^ (y & mask) * 0x165667B1 ^ channel * 0x9E3779B9;
         h ^= h >>> 15;
         h *= 0x85EBCA6B;
         h ^= h >>> 13;

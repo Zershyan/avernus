@@ -44,9 +44,9 @@ float volume_top() {
     return Atmosphere == 1 ? 34.0 : Atmosphere == 2 ? 18.0 : 26.0;
 }
 
-// 雾团噪声的各向频率（格⁻¹）：首倍频一格即一团的尺度，竖直更密则团更扁。
+// 雾团噪声的各向频率（格⁻¹）：取 1/64 整数倍以匹配 4096 格取模与 64 格噪声循环，首倍频一格即一团的尺度，竖直更密则团更扁。
 vec3 volume_frequency() {
-    return Atmosphere == 1 ? vec3(0.05, 0.04, 0.05) : Atmosphere == 2 ? vec3(0.028, 0.07, 0.028) : vec3(0.04, 0.055, 0.04);
+    return Atmosphere == 1 ? vec3(3.0, 3.0, 3.0) / 64.0 : Atmosphere == 2 ? vec3(2.0, 5.0, 2.0) / 64.0 : vec3(3.0, 4.0, 3.0) / 64.0;
 }
 
 // 雾团漂移（格/秒）：炼狱烟团上涌，寂静冰雾横移，幽冥缓慢游荡。
@@ -82,16 +82,17 @@ vec4 volumetric(vec3 dir, float limit) {
     float mass = rho * 3.5;
     float top = volume_top();
     float bottom = SurfaceY - 2.0;
-    float enter = 0.0;
-    float exit = min(limit, FogDistance * (Quality >= 4 ? 2.5 : 1.5));
+    float rayEnter = 0.0;
+    float rayExit = FogDistance * (Quality >= 4 ? 2.5 : 1.5);
     if (abs(dir.y) > 1.0e-4) {
         float a = bottom / dir.y, b = (SurfaceY + top) / dir.y;
-        enter = max(enter, min(a, b));
-        exit = min(exit, max(a, b));
+        rayEnter = max(rayEnter, min(a, b));
+        rayExit = min(rayExit, max(a, b));
     } else if (bottom > 0.0 || SurfaceY + top < 0.0) {
-        exit = enter;
+        rayExit = rayEnter;
     }
-    enter = min(enter, limit);
+    float enter = min(rayEnter, limit);
+    float exit = min(rayExit, limit);
     int octaves = Quality >= 4 ? 4 : 3;
     vec3 baseColor = mix(FogTint * 1.3, Glow * 0.6, Atmosphere == 2 ? 0.1 : 0.15);
     vec3 hazeColor = baseColor * 0.9;
@@ -101,20 +102,24 @@ vec4 volumetric(vec3 dir, float limit) {
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
     float hazeDepth = realm_height_fog(dir, max(enter, 0.0), SurfaceY, haze, scale);
     accumulate(acc, hazeColor, hazeDepth);
-    float span = max(exit - enter, 0.0);
+    float gridSpan = max(rayExit - rayEnter, 0.0);
     float prev = enter;
     for (int i = 0; i < 32; i++) {
-        if (i >= FogSteps || span <= 0.0) break;
-        // 步点取段中点而不逐像素抖动：降分辨率下抖动无从平均，会在暗处显成满屏颗粒
-        float k = (float(i) + 0.5) / float(FogSteps);
-        float t = enter + span * k * k;
-        float next = enter + span * (float(i + 1) / float(FogSteps)) * (float(i + 1) / float(FogSteps));
+        if (i >= FogSteps || prev >= exit || gridSpan <= 0.0) break;
+        // 步进网格只由雾层范围决定，不随地形深度或边界距离伸缩；超出出口时截断并提前结束
+        float k0 = float(i) / float(FogSteps);
+        float k1 = float(i + 1) / float(FogSteps);
+        float segStart = rayEnter + gridSpan * k0 * k0;
+        float segEnd = rayEnter + gridSpan * k1 * k1;
+        float next = min(segEnd, exit);
         float dt = next - prev;
+        if (dt <= 0.0) break;
+        float t = 0.5 * (prev + next);
         prev = next;
         vec3 p = dir * t;
         vec3 world = p + CameraPos;
         float h = p.y - SurfaceY;
-        float footprint = dt * rayFrequency;
+        float footprint = (segEnd - segStart) * rayFrequency;
         // 身边几格的雾团减淡，置身团中也看得清脚下
         float cloud = volume_density(world, h, octaves, footprint) * mix(0.3, 1.0, smoothstep(2.0, 12.0, t));
         float segmentHaze = realm_height_fog(dir, next, SurfaceY, haze, scale) - hazeDepth;
@@ -167,13 +172,13 @@ void main() {
             transmit = 1.0 - fog;
         }
 
-        // 天空与云层等高空像素整体替换为程序化天空，避免云块与原版天空色差成斑；极致档天空垫在雾后，雾团的轮廓得以映在天上
+        // 天空与云层等高空像素整体替换为程序化天空并垫在雾后：雾团轮廓映在天上，地平线也不再因区块视距边加载露出雾/天断层
         float cover = sky ? 1.0 : smoothstep(30.0, 60.0, pos.y - SurfaceY);
         if (cover > 0.0) {
             int octaves = Quality >= 4 ? 4 : Quality >= 3 ? 3 : Quality >= 2 ? 2 : 1;
             cover *= Strength;
             vec3 heaven = realm_sky(NoiseSampler, dir, Atmosphere, Tint, Glow, FogTint, Time, octaves, pixel);
-            scatter = Quality >= 4 ? scatter + heaven * transmit * cover : mix(scatter, heaven, cover);
+            scatter += heaven * transmit * cover;
             transmit *= 1.0 - cover;
         }
     }

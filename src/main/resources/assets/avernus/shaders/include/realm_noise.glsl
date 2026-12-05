@@ -102,6 +102,7 @@ float realm_fbm3(sampler2D noise, vec3 p, int octaves) {
 }
 
 // 带限 fbm：footprint 为一个采样间距跨过的首倍频噪声格数，跨度超过约一格的倍频以均值代替，免得稀疏采样把细节混叠成纹路。
+// 倍频缩放取精确 2 倍并轮换坐标轴，严格保持 64 格平铺周期，避免相机坐标取模处跳变。
 float realm_fbm3_lod(sampler2D noise, vec3 p, int octaves, float footprint) {
     float sum = 0.0;
     float amp = 0.5;
@@ -110,8 +111,8 @@ float realm_fbm3_lod(sampler2D noise, vec3 p, int octaves, float footprint) {
         float keep = clamp(1.5 - footprint, 0.0, 1.0);
         if (keep > 0.0) sum += amp * mix(0.5, realm_noise3(noise, p), keep);
         else sum += amp * 0.5;
-        p = p * 2.03 + vec3(11.7, 5.3, 3.1);
-        footprint *= 2.03;
+        p = p.yzx * 2.0 + vec3(11.7, 5.3, 3.1);
+        footprint *= 2.0;
         amp *= 0.5;
     }
     return sum;

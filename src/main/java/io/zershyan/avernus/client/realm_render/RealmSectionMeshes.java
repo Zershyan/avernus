@@ -44,6 +44,9 @@ final class RealmSectionMeshes {
 
     private static final class Slot {
         @Nullable Mesh mesh;
+        int generation = 1;
+        int building;
+        int uploaded;
     }
 
     private static final class SectionMeshes {
@@ -113,23 +116,29 @@ final class RealmSectionMeshes {
 
     void request(ClientLevel level, RenderRegionCache regions, long pos, @Nullable RealmMeshKey style, Vec3 camera) {
         SectionMeshes existing = sections.get(pos);
+        Slot slot = null;
         if (existing != null) {
             existing.lastUsed = frame;
-            if (existing.slots.containsKey(style)) return;
+            slot = existing.slots.get(style);
+            if (slot != null && slot.building == slot.generation) return;
         }
         if (inFlight >= MAX_IN_FLIGHT) return;
         if ((existing == null || bytes >= MAX_BYTES) && !makeRoom(existing == null)) return;
         SectionMeshes entry = existing != null ? existing : sections.computeIfAbsent(pos, ignored -> new SectionMeshes());
         entry.lastUsed = frame;
-        Slot slot = new Slot();
-        entry.slots.put(style, slot);
+        if (slot == null) {
+            slot = new Slot();
+            entry.slots.put(style, slot);
+        }
+        int target = slot.generation;
+        slot.building = target;
         SectionPos section = SectionPos.of(pos);
         BlockPos origin = section.origin();
         BlockPos end = origin.offset(15, 15, 15);
         RenderChunkRegion region = style == null ? regions.createRegion(level, origin, end, 1)
                 : ((IMixinRenderRegionCache) regions).avernus$createIncludingEmpty(level, origin, end, 1);
         if (region == null) {
-            slot.mesh = EMPTY;
+            replace(slot, EMPTY, target);
             return;
         }
         RealmSectionMesher.Material material = style == null ? null : material(style);
@@ -137,8 +146,9 @@ final class RealmSectionMeshes {
                 ? Map.copyOf(level.getModelDataManager().getAt(new ChunkPos(origin))) : Map.of();
         Minecraft minecraft = Minecraft.getInstance();
         inFlight++;
+        Slot rebuildSlot = slot;
         CompletableFuture.supplyAsync(() -> build(region, origin, style, material, modelData, camera), Util.backgroundExecutor())
-                .whenComplete((layers, error) -> minecraft.execute(() -> complete(pos, style, entry, slot, origin, camera, layers, error)));
+                .whenComplete((layers, error) -> minecraft.execute(() -> complete(pos, style, entry, rebuildSlot, target, origin, camera, layers, error)));
     }
 
     private static RealmSectionMesher.Material material(RealmMeshKey style) {
@@ -178,37 +188,48 @@ final class RealmSectionMeshes {
         }
     }
 
-    private void complete(long pos, @Nullable RealmMeshKey style, SectionMeshes entry, Slot slot, BlockPos origin,
+    private void complete(long pos, @Nullable RealmMeshKey style, SectionMeshes entry, Slot slot, int target, BlockPos origin,
                           Vec3 camera, @Nullable Map<RenderType, CpuLayer> layers, @Nullable Throwable error) {
         inFlight--;
         if (error != null) {
             Minecraft.getInstance().delayCrash(CrashReport.forThrowable(error, "领域 section 网格构建失败：" + origin));
         }
-        if (sections.get(pos) != entry || entry.slots.get(style) != slot) {
+        if (sections.get(pos) != entry || entry.slots.get(style) != slot || target <= slot.uploaded) {
             if (layers != null) layers.values().forEach(CpuLayer::close);
             return;
         }
         if (layers == null) {
-            slot.mesh = EMPTY;
+            replace(slot, EMPTY, target);
             return;
         }
         long estimate = estimateBytes(layers);
-        if (!fits(estimate)) {
+        long freed = slot.mesh == null ? 0L : slot.mesh.size;
+        if (!fits(estimate - freed)) {
             var iterator = sections.entrySet().iterator();
-            while (iterator.hasNext() && !fits(estimate)) {
+            while (iterator.hasNext() && !fits(estimate - freed)) {
                 var candidate = iterator.next();
                 if (candidate.getValue() == entry || candidate.getValue().lastUsed == frame) continue;
                 iterator.remove();
                 close(candidate.getValue());
             }
-            if (!fits(estimate)) {
+            if (!fits(estimate - freed)) {
                 layers.values().forEach(CpuLayer::close);
-                entry.slots.remove(style);
+                if (slot.mesh == null) entry.slots.remove(style);
+                else if (slot.building == target) slot.building = slot.uploaded;
                 return;
             }
         }
-        slot.mesh = upload(layers, camera);
-        bytes += slot.mesh.size;
+        replace(slot, upload(layers, camera), target);
+    }
+
+    private void replace(Slot slot, Mesh next, int target) {
+        if (slot.mesh != null) {
+            slot.mesh.close();
+            bytes -= slot.mesh.size;
+        }
+        slot.mesh = next;
+        slot.uploaded = target;
+        bytes += next.size;
     }
 
     private static long estimateBytes(Map<RenderType, CpuLayer> layers) {
@@ -290,8 +311,9 @@ final class RealmSectionMeshes {
     }
 
     void dirty(int x, int y, int z) {
-        SectionMeshes entry = sections.remove(SectionPos.asLong(x, y, z));
-        if (entry != null) close(entry);
+        SectionMeshes entry = sections.get(SectionPos.asLong(x, y, z));
+        if (entry == null) return;
+        for (Slot slot : entry.slots.values()) slot.generation++;
     }
 
     private boolean makeRoom(boolean anotherSection) {
