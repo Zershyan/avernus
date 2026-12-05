@@ -73,6 +73,14 @@ void accumulate(inout vec4 acc, vec3 light, float tau) {
     acc.a *= 1.0 - absorb;
 }
 
+// 2×2 有序 Bayer 相位：每个 2×2 粗像素块均匀覆盖 {0.125, 0.375, 0.625, 0.875}，由上采样 3×3 帐篷滤波完全抵消，兼消分层横纹与颗粒。
+float bayer2(vec2 fragCoord) {
+    int cx = int(fragCoord.x) & 1;
+    int cy = int(fragCoord.y) & 1;
+    int index = ((cx ^ cy) << 1) | cy;
+    return (float(index) + 0.5) * 0.25;
+}
+
 // 体积雾：贴地薄霭解析积分，成团的雾只在其高度段内步进，步点向相机加密；步进段以外的雾团按平均浓度解析补足。
 // 返回 (散射 rgb, 透射率 a)，未乘 Strength。
 vec4 volumetric(vec3 dir, float limit) {
@@ -103,6 +111,7 @@ vec4 volumetric(vec3 dir, float limit) {
     float hazeDepth = realm_height_fog(dir, max(enter, 0.0), SurfaceY, haze, scale);
     accumulate(acc, hazeColor, hazeDepth);
     float gridSpan = max(rayExit - rayEnter, 0.0);
+    float jitter = bayer2(gl_FragCoord.xy);
     float prev = enter;
     for (int i = 0; i < 32; i++) {
         if (i >= FogSteps || prev >= exit || gridSpan <= 0.0) break;
@@ -114,7 +123,7 @@ vec4 volumetric(vec3 dir, float limit) {
         float next = min(segEnd, exit);
         float dt = next - prev;
         if (dt <= 0.0) break;
-        float t = 0.5 * (prev + next);
+        float t = mix(prev, next, jitter);
         prev = next;
         vec3 p = dir * t;
         vec3 world = p + CameraPos;

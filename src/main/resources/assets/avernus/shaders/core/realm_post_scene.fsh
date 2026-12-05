@@ -58,7 +58,8 @@ vec3 grade(vec3 base) {
     return max((color - 0.45) * 1.08 + 0.45, vec3(0.0));
 }
 
-// 降分辨率结果上采样：低档直接双线性（光幕已并入 fog），更高档按视距加权以免轮廓处渗色。
+// 降分辨率结果上采样：低档直接双线性（光幕已并入 fog），更高档用居中的 3×3 帐篷核按视距加权，
+// 精确抵消雾通道的 2×2 有序 Bayer 抖动且避免轮廓渗色。
 void upsample(float dist, out vec4 fog, out vec3 fx) {
     ivec2 size = textureSize(FogSampler, 0);
     vec2 p = (gl_FragCoord.xy - 0.5) / float(Downscale);
@@ -67,18 +68,22 @@ void upsample(float dist, out vec4 fog, out vec3 fx) {
         fx = vec3(0.0);
         return;
     }
-    ivec2 origin = ivec2(floor(p));
-    vec2 f = p - vec2(origin);
+    vec2 q = p + 0.5;
+    ivec2 center = ivec2(floor(q));
+    vec2 f = q - vec2(center);
+    vec3 wx = vec3(0.5 * (1.0 - f.x), 0.5, 0.5 * f.x);
+    vec3 wy = vec3(0.5 * (1.0 - f.y), 0.5, 0.5 * f.y);
     fog = vec4(0.0);
     fx = vec3(0.0);
     float total = 0.0;
-    for (int j = 0; j < 2; j++) {
-        for (int i = 0; i < 2; i++) {
-            ivec2 t = min(origin + ivec2(i, j), size - 1);
+    for (int j = -1; j <= 1; j++) {
+        float wj = j < 0 ? wy.x : j == 0 ? wy.y : wy.z;
+        for (int i = -1; i <= 1; i++) {
+            float wi = i < 0 ? wx.x : i == 0 ? wx.y : wx.z;
+            ivec2 t = clamp(center + ivec2(i, j), ivec2(0), size - 1);
             vec4 light = texelFetch(FxSampler, t, 0);
-            float bilinear = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
             float rel = abs(light.a - dist) / dist;
-            float w = bilinear * (0.02 + exp(-rel * rel * 400.0));
+            float w = wi * wj * (0.02 + exp(-rel * rel * 400.0));
             fog += texelFetch(FogSampler, t, 0) * w;
             fx += light.rgb * w;
             total += w;
