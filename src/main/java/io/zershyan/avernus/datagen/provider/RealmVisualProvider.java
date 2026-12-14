@@ -17,8 +17,8 @@ import java.util.concurrent.CompletableFuture;
 
 /** 内置境相外观；与运行时共用同一 Codec 编码。 */
 public final class RealmVisualProvider implements DataProvider {
-    private static final ResourceLocation STILL = ResourceLocation.withDefaultNamespace("block/water_still");
-    private static final ResourceLocation FLOW = ResourceLocation.withDefaultNamespace("block/water_flow");
+    private static final ResourceLocation STILL = new ResourceLocation("block/water_still");
+    private static final ResourceLocation FLOW = new ResourceLocation("block/water_flow");
 
     private final PackOutput.PathProvider paths;
 

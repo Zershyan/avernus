@@ -12,7 +12,7 @@ import net.minecraftforge.client.model.generators.ItemModelProvider;
 import net.minecraftforge.common.data.ExistingFileHelper;
 
 public class ModItemModelProvider extends ItemModelProvider {
-    private static final ResourceLocation BUILTIN_ENTITY = ResourceLocation.withDefaultNamespace("builtin/entity");
+    private static final ResourceLocation BUILTIN_ENTITY = new ResourceLocation("builtin/entity");
 
     public ModItemModelProvider(PackOutput output, ExistingFileHelper existingFileHelper) {
         super(output, Avernus.MODID, existingFileHelper);
@@ -27,7 +27,7 @@ public class ModItemModelProvider extends ItemModelProvider {
     /** 镜子由物品渲染器画立体模型，这里只给出贴图粒子与各视角变换。 */
     private void mirror(ResourceLocation item) {
         ItemModelBuilder model = getBuilder(item.toString()).parent(new ModelFile.UncheckedModelFile(BUILTIN_ENTITY))
-                .texture("particle", ResourceLocation.withDefaultNamespace("block/glass"))
+                .texture("particle", new ResourceLocation("block/glass"))
                 .guiLight(BlockModel.GuiLight.FRONT);
         var transforms = model.transforms();
         transforms.transform(ItemDisplayContext.GUI).rotation(0, -20, 0).scale(0.95F);
