@@ -36,7 +36,8 @@ referralUrl="https://www.curseforge.com/minecraft/mc-mods/forgeattachment/files/
 
 [[dependencies."${mod_id}"]]
 modId="mixinextras"
-mandatory=true
+# JarJar 已保证最低版本。0.5.x 以 GAMELIBRARY 加载时不再注册同名 mod。
+mandatory=false
 versionRange="[0.4.1,)"
 ordering="NONE"
 side="BOTH"
