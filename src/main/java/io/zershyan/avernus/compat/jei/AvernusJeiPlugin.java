@@ -20,7 +20,7 @@ import java.util.List;
 public final class AvernusJeiPlugin implements IModPlugin {
     @Override
     public @NotNull ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath(AvernusApi.MODID, "jei");
+        return new ResourceLocation(AvernusApi.MODID, "jei");
     }
 
     @Override

@@ -18,7 +18,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** 镜子可佩戴于 Curios 胸饰槽；标签按 ID 声明，不链接 Curios 类型。 */
 public class ModItemTagsProvider extends ItemTagsProvider {
-    private static final TagKey<Item> CURIOS_BODY = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", "body"));
+    private static final TagKey<Item> CURIOS_BODY = TagKey.create(Registries.ITEM, new ResourceLocation("curios", "body"));
 
     public ModItemTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookup, ExistingFileHelper helper) {
         super(output, lookup, CompletableFuture.completedFuture(TagsProvider.TagLookup.empty()), Avernus.MODID, helper);

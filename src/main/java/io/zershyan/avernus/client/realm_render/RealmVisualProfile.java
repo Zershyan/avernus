@@ -15,8 +15,8 @@ import java.util.Optional;
  */
 public record RealmVisualProfile(ResourceLocation solidTexture, ResourceLocation stillTexture, ResourceLocation flowTexture, ResourceLocation mirrorTexture,
                                  int waterColor, int tint, int fogColor, float fogDistance, RealmAtmosphere atmosphere, int glowColor) {
-    private static final ResourceLocation STILL = ResourceLocation.withDefaultNamespace("block/water_still");
-    private static final ResourceLocation FLOW = ResourceLocation.withDefaultNamespace("block/water_flow");
+    private static final ResourceLocation STILL = new ResourceLocation("block/water_still");
+    private static final ResourceLocation FLOW = new ResourceLocation("block/water_flow");
     private static final Codec<Integer> HEX_COLOR = Codec.STRING.comapFlatMap(
             text -> {
                 try {

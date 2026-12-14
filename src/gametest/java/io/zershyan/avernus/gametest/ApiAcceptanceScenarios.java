@@ -163,7 +163,7 @@ public final class ApiAcceptanceScenarios {
     }
 
     private static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath(AvernusApi.MODID, path);
+        return new ResourceLocation(AvernusApi.MODID, path);
     }
 
     private static void assertReadOnly(GameTestHelper helper, Runnable mutation) {
