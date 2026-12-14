@@ -47,6 +47,7 @@ public final class RealmRenderState {
         world = null;
         warming = false;
         warmTick = Long.MIN_VALUE;
+        EmbeddiumTerrain.reset();
         COLUMNS.close();
         RealmEnclosure.reset();
         MESHES.reset();
@@ -73,17 +74,8 @@ public final class RealmRenderState {
     }
 
     public static void prepare(ClientLevel level, ViewArea view, Camera camera, Frustum frustum, List<ChunkRenderDispatcher.RenderChunk> vanilla) {
-        if (world != level) {
-            reset();
-            world = level;
-        }
-        var player = Minecraft.getInstance().player;
-        BlockPos center = player != null ? player.blockPosition() : camera.getBlockPosition();
-        cameraPosition = camera.getPosition();
-        RealmEnclosure.update(level, camera);
         boolean wasActive = active();
-        COLUMNS.update(level, camera.getEntity(), SectionPos.blockToSectionCoord(center.getX()),
-                SectionPos.blockToSectionCoord(center.getZ()), Minecraft.getInstance().options.getEffectiveRenderDistance());
+        BlockPos center = updateColumns(level, camera);
         DRAW.clear();
         SUPPLEMENT.clear();
         long time = level.getGameTime();
@@ -108,6 +100,28 @@ public final class RealmRenderState {
         }
         if (active() || warming) MESHES.prune();
         else if (wasActive || wasWarming) MESHES.reset();
+    }
+
+    private static BlockPos updateColumns(ClientLevel level, Camera camera) {
+        if (world != level) {
+            reset();
+            world = level;
+        }
+        var player = Minecraft.getInstance().player;
+        BlockPos center = player != null ? player.blockPosition() : camera.getBlockPosition();
+        cameraPosition = camera.getPosition();
+        RealmEnclosure.update(level, camera);
+        COLUMNS.update(level, camera.getEntity(), SectionPos.blockToSectionCoord(center.getX()),
+                SectionPos.blockToSectionCoord(center.getZ()), Minecraft.getInstance().options.getEffectiveRenderDistance());
+        return center;
+    }
+
+    /** Embeddium 没有可用的原版 RenderChunk，境面只需要分区坐标和自己的 VBO。 */
+    public static void prepareEmbeddium(ClientLevel level, Camera camera) {
+        boolean wasActive = active();
+        updateColumns(level, camera);
+        if (wasActive && !active()) MESHES.reset();
+        EmbeddiumTerrain.prepare(level, COLUMNS, MESHES, cameraPosition);
     }
 
     private static void prepareActive(ClientLevel level, ViewArea view, Frustum frustum, List<ChunkRenderDispatcher.RenderChunk> vanilla,
@@ -207,7 +221,7 @@ public final class RealmRenderState {
                 offset.set((float) (origin.getX() - camX), (float) (origin.getY() - camY), (float) (origin.getZ() - camZ));
                 offset.upload();
             }
-            draw(section, type, shader, vanilla);
+            draw(origin, type, shader, vanilla ? section : null);
         }
         if (offset != null) {
             offset.set(0.0F, 0.0F, 0.0F);
@@ -215,22 +229,21 @@ public final class RealmRenderState {
         }
     }
 
-    private static void draw(ChunkRenderDispatcher.RenderChunk section, RenderType type, ShaderInstance shader, boolean vanilla) {
-        BlockPos origin = section.getOrigin();
+    static void draw(BlockPos origin, RenderType type, ShaderInstance shader, @Nullable ChunkRenderDispatcher.RenderChunk vanilla) {
         long chunk = chunk(origin), pos = SectionPos.asLong(origin);
         var uniform = shader.getUniform("RealmSectionOrigin");
         var mode = shader.getUniform("RealmMeshMode");
         var label = shader.getUniform("RealmStyle");
         if (uniform == null || mode == null || label == null) {
-            if (vanilla) drawVanilla(section, type);
+            if (vanilla != null) drawVanilla(vanilla, type);
             return;
         }
         uniform.set(origin.getX(), origin.getY(), origin.getZ());
         uniform.upload();
-        if (vanilla) {
+        if (vanilla != null) {
             mode.set(COLUMNS.minimumLayer(chunk) < origin.getY() + 16 || COLUMNS.abyss.hasTile(chunk) ? 0 : -1);
             mode.upload();
-            drawVanilla(section, type);
+            drawVanilla(vanilla, type);
         }
         var range = COLUMNS.boundary(chunk);
         if (range != null && range.intersects(origin.getY()) && MESHES.hasLayer(pos, null, type)) {

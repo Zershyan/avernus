@@ -24,6 +24,8 @@ public class AvernusMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.contains(".example.mixin.")) return false;
         List<String> modIds = LoadingModList.get().getMods().stream().map(IModInfo::getModId).toList();
         String relativeName = mixinClassName.substring(getClass().getPackageName().length() + 1);
+        // Embeddium 重写了区块绘制和脏标记，原版路径中的调用点已不存在。
+        if (relativeName.equals("avernus.client.MixinVanillaTerrain") && modIds.contains("embeddium")) return false;
         String packageName = relativeName.substring(0, relativeName.lastIndexOf('.'));
         for (String segment : packageName.split("\\.")) {
             if ("client".equals(segment) || "server".equals(segment) || "common".equals(segment)) return true;
