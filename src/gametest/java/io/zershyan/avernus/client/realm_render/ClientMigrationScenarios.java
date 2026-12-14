@@ -47,6 +47,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import org.lwjgl.opengl.GL20;
@@ -132,6 +133,7 @@ public final class ClientMigrationScenarios {
                 require(Math.abs(RealmAttributeEffects.jumpBonus(mc.player) - 0.2) < 1.0E-9, "跳跃倍率未同步到客户端");
                 float jump = (float) ObfuscationReflectionHelper.findMethod(LivingEntity.class, "m_6118_").invoke(mc.player);
                 require(Math.abs(jump - 0.42F * 1.2F) < 1.0E-5, "客户端实际起跳速度未应用倍率");
+                require(EmbeddiumTerrain.cuts(mc.level).isEmpty(), "境内不应重编真实地形");
                 verifyGeometry(mc, own);
                 capture(mc, "water");
                 onServer(mc, player -> player.teleportTo(player.serverLevel(), 14.5, 64, 8.5, Set.of(), 0, 30));
@@ -185,6 +187,13 @@ public final class ClientMigrationScenarios {
             }
             case BOUNDARY_OUTSIDE -> {
                 if (own == null || ticks < 25 || own.covers(mc.player.getBlockX(), mc.player.getBlockZ(), mc.level.getGameTime())) return;
+                if (ModList.get().isLoaded("embeddium")) {
+                    var cuts = EmbeddiumTerrain.cuts(mc.level);
+                    // 无垠境的圆心可能已在视距外，在摄像机面前的境边内侧取样。
+                    int insideZ = own.centerZ() + own.radius() - 2;
+                    require(cuts.cutHeight(own.centerX(), insideZ) == own.height() - 2, "境内裁剪高度应为底板层");
+                    require(cuts.cutHeight(mc.player.getBlockX(), mc.player.getBlockZ()) == Integer.MAX_VALUE, "境外地形不应裁剪");
+                }
                 verifyBoundaryLight();
                 capture(mc, "boundary-outside");
                 Avernus.LOGGER.info("CLIENT_REGRESSION PASSED");
