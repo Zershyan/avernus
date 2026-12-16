@@ -262,7 +262,7 @@ public final class ClientMigrationScenarios {
             require(Math.abs(min - still.getU0()) < 1.0E-5 && Math.abs(max - still.getU1()) < 1.0E-5, "水面 UV 未覆盖完整贴图");
         } finally {
             vertices.release();
-            surface.buffers().values().forEach(RealmGeometryContext::free);
+            surface.buffers().values().forEach(RealmBufferPool::release);
         }
         BlockPos origin = new BlockPos(0, 64, 0);
         var boundary = new RealmGeometryContext(cache.createRegion(mc.level, origin, origin.offset(15, 15, 15), 1));
@@ -272,7 +272,7 @@ public final class ClientMigrationScenarios {
             require(faces.drawState().vertexCount() == 8, "两个相邻石块应只补绘两张隐藏面");
         } finally {
             faces.release();
-            boundary.buffers().values().forEach(RealmGeometryContext::free);
+            boundary.buffers().values().forEach(RealmBufferPool::release);
         }
         Avernus.LOGGER.info("CLIENT_REGRESSION geometry PASSED");
     }

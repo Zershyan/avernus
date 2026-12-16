@@ -96,7 +96,7 @@ final class RealmSectionMeshes {
             try {
                 if (!uploaded) data.release();
             } finally {
-                RealmGeometryContext.free(builder);
+                RealmBufferPool.release(builder);
             }
         }
     }
@@ -175,7 +175,7 @@ final class RealmSectionMeshes {
                     sort = builder.getSortState();
                 }
                 var data = builder.endOrDiscardIfEmpty();
-                if (data == null) RealmGeometryContext.free(builder);
+                if (data == null) RealmBufferPool.release(builder);
                 else layers.put(entry.getKey(), new CpuLayer(builder, data, sort));
                 iterator.remove();
             }
@@ -184,7 +184,7 @@ final class RealmSectionMeshes {
             layers.values().forEach(CpuLayer::close);
             throw failure;
         } finally {
-            context.buffers().values().forEach(RealmGeometryContext::free);
+            context.buffers().values().forEach(RealmBufferPool::release);
         }
     }
 
@@ -298,7 +298,7 @@ final class RealmSectionMeshes {
     private BufferBuilder sortBuffer(int vertexBytes) {
         // 即使仅上传索引，1.20.1 的 VertexBuffer.upload 仍会访问完整顶点长度的切片。
         if (sortBuffer == null || ((IMixinBufferBuilder) sortBuffer).avernus$buffer().capacity() < vertexBytes) {
-            if (sortBuffer != null) RealmGeometryContext.free(sortBuffer);
+            if (sortBuffer != null) RealmBufferPool.release(sortBuffer);
             sortBuffer = new BufferBuilder(Math.max(4096, (vertexBytes + 5) / 6));
         }
         return sortBuffer;
@@ -351,7 +351,7 @@ final class RealmSectionMeshes {
         sections.values().forEach(this::close);
         sections.clear();
         if (sortBuffer != null) {
-            RealmGeometryContext.free(sortBuffer);
+            RealmBufferPool.release(sortBuffer);
             sortBuffer = null;
         }
     }
