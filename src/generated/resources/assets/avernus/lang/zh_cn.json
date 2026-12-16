@@ -76,7 +76,7 @@
   "realm_trait.avernus.illusion": "幻化境印",
   "realm_trait.avernus.illusion.desc": "境内敌对生物不会主动攻击玩家，除非先被攻击",
   "realm_trait.avernus.isolation": "隔绝境印",
-  "realm_trait.avernus.isolation.desc": "重写的地形只对开境者生效",
+  "realm_trait.avernus.isolation.desc": "所有玩家都能看见领域，但只有开镜者能穿墙移动和攻击",
   "realm_trait.avernus.rebirth": "往生境印",
   "realm_trait.avernus.rebirth.desc": "致命伤时救回开境者一次，领域随之破碎",
   "realm_trait.avernus.unreality": "虚妄境印",

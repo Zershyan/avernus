@@ -9,7 +9,6 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -78,16 +77,21 @@ public final class RealmPhysics {
         return evaluator.getBlockPathType(region, pos.getX(), pos.getY(), pos.getZ(), mob);
     }
 
-    /** 实体内部效果（窒息、蛛网、方块速度、脚下方块、屏幕遮罩）使用的状态。 */
     public static BlockState interior(@Nullable Level level, @Nullable Entity subject, BlockPos pos, BlockState real) {
-        Realm realm = realmAt(level, subject, pos);
+        return interior(realmAt(level, subject, pos), pos, real);
+    }
+
+    public static BlockState interior(@Nullable Realm realm, BlockPos pos, BlockState real) {
         if (realm == null || pos.getY() < realm.height() - 1) return real;
         return RealmTerrain.physicsState(kind(realm, real, pos));
     }
 
-    /** 仅在虚拟层或紧邻其下的流体表面接管高度；负数表示沿用原实现。 */
     public static float surfaceHeight(BlockGetter getter, @Nullable Entity subject, BlockPos pos, FluidState state) {
-        Realm realm = realmAt(levelOf(getter), subject, pos);
+        return surfaceHeight(realmAt(levelOf(getter), subject, pos), getter, pos, state);
+    }
+
+    /** 仅在虚拟层或紧邻其下的流体表面接管高度；负数表示沿用原实现。 */
+    public static float surfaceHeight(@Nullable Realm realm, BlockGetter getter, BlockPos pos, FluidState state) {
         if (realm == null || state.isEmpty() || !(state.getType() instanceof FlowingFluid)) return -1.0F;
         int layer = realm.height() - 1;
         if (pos.getY() == layer) return state.getOwnHeight();
@@ -96,9 +100,12 @@ public final class RealmPhysics {
         return kind(realm, getter.getBlockState(above), above) == RealmTerrain.Kind.WATER && state.getType().isSame(Fluids.WATER)
                 ? 1.0F : state.getOwnHeight();
     }
-    /** 流体接触、浮力、眼部与相机使用的流体。 */
+
     public static FluidState fluid(@Nullable Level level, @Nullable Entity subject, BlockPos pos, FluidState real) {
-        Realm realm = realmAt(level, subject, pos);
+        return level == null ? real : fluid(realmAt(level, subject, pos), level, pos, real);
+    }
+
+    public static FluidState fluid(@Nullable Realm realm, BlockGetter level, BlockPos pos, FluidState real) {
         if (realm == null || pos.getY() < realm.height() - 1) return real;
         if (pos.getY() >= realm.height()) return EMPTY_FLUID;
         return kind(realm, level.getBlockState(pos), pos) == RealmTerrain.Kind.WATER ? RealmTerrain.WATER_FLUID : EMPTY_FLUID;

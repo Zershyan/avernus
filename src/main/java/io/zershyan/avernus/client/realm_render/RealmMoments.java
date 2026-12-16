@@ -21,7 +21,7 @@ public final class RealmMoments {
     private static final float BOUNDARY_FADE_TICKS = 20.0F;
 
     /**
-     * @param visible    几何对观察者生效（波幕、界壁、地表环、雾穹、波前粒子遵守）
+     * @param visible    观察者可见领域（波幕、界壁、地表环、雾穹、波前粒子遵守）
      * @param wave       插值后的波面半径，无波面时为负
      * @param flow       波面运动方向：扩张 1，收缩 -1，静止 0
      * @param boundary   界壁可见度
@@ -63,7 +63,7 @@ public final class RealmMoments {
         float age = (gameTime - realm.shatterTime() + partialTick) / 20.0F;
         float shatterAge = realm.shatters() && age >= 0.0F ? age : -1.0F;
         double edge = Math.hypot(camera.x - realm.exactCenterX(), camera.z - realm.exactCenterZ()) - realm.radius();
-        return new Moment(realm, RealmVisuals.get(realm.aspect()), realm.geometryAppliesTo(viewer), wave, flow, boundary,
+        return new Moment(realm, RealmVisuals.get(realm.aspect()), realm.visibleTo(viewer), wave, flow, boundary,
                 MirrorAnchors.shatterPoint(realm, partialTick), shatterAge, Math.max(0.0, edge));
     }
 }

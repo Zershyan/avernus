@@ -17,8 +17,7 @@ public final class RealmLighting {
     /** 该位置在对摄像机生效的领域境面层或以上时，天空光取满。 */
     public static int skyLight(BlockAndTintGetter getter, BlockPos pos, int original) {
         if (original >= FULL_SKY || !(getter instanceof ClientLevel level)) return original;
-        Realm realm = RealmSets.of(level).geometryAt(Minecraft.getInstance().gameRenderer.getMainCamera().getEntity(),
-                pos.getX(), pos.getZ(), level.getGameTime());
+        Realm realm = RealmSets.visibleAt(level, Minecraft.getInstance().gameRenderer.getMainCamera().getEntity(), pos);
         return realm != null && pos.getY() >= realm.height() - 1 ? FULL_SKY : original;
     }
 }

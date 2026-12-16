@@ -13,6 +13,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.client.event.RenderBlockScreenEffectEvent;
+import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.level.ChunkEvent;
@@ -34,6 +35,16 @@ public final class RealmRenderHandler {
     @SubscribeEvent
     public static void onRenderStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) RealmRenderState.renderWeakWaterAbyss(event);
+    }
+
+    @SubscribeEvent
+    public static void onBlockHighlight(RenderHighlightEvent.Block event) {
+        var pos = event.getTarget().getBlockPos();
+        if (!RealmRenderState.hides(pos)) return;
+        var viewer = event.getCamera().getEntity();
+        if (viewer == null) return;
+        var realm = RealmSets.visibleAt(viewer.level(), viewer, pos);
+        if (realm != null && !realm.reaches(viewer)) event.setCanceled(true);
     }
 
     @SubscribeEvent

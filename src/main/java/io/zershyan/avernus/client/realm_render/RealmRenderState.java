@@ -90,7 +90,7 @@ public final class RealmRenderState {
                 prepareActive(level, view, frustum, vanilla, regions);
             }
             for (var realm : realms) {
-                if (!realm.geometryAppliesTo(camera.getEntity()) || realm.closeTime() >= 0 || time > realm.startTime() + realm.timeline().shatterDelay()) continue;
+                if (!realm.visibleTo(camera.getEntity()) || realm.closeTime() >= 0 || time > realm.startTime() + realm.timeline().shatterDelay()) continue;
                 warming = true;
                 if (time == warmTick) break;
                 if (regions == null) regions = new RenderRegionCache();

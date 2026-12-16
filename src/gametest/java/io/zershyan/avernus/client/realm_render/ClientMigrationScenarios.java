@@ -44,6 +44,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -64,11 +66,12 @@ import static org.lwjgl.opengl.GL11.*;
 /** 独立客户端回归：真实开境、虚拟网格、重叠境相、永恒移动、境边光幕及收境清理。 */
 @Mod.EventBusSubscriber(modid = Avernus.MODID, value = Dist.CLIENT)
 public final class ClientMigrationScenarios {
-    private enum Stage { START, WATER, MOVED, OVERLAP, CLOSED, BOUNDARY_OPEN, BOUNDARY_OUTSIDE, DONE }
+    private enum Stage { START, WATER, MOVED, OVERLAP, ISOLATION_OPEN, ISOLATION, CLOSED, BOUNDARY_OPEN, BOUNDARY_OUTSIDE, DONE }
 
     private static final BlockPos EMPTY_SECTION = new BlockPos(0, 48, 16);
     private static final long TEST_SECTION = SectionPos.asLong(EMPTY_SECTION);
     private static final BlockPos PROBE = new BlockPos(8, 63, 24);
+    private static final BlockPos WALL = new BlockPos(9, 65, 12);
     private static Stage stage = Stage.START;
     private static boolean created;
     private static int ticks;
@@ -142,16 +145,8 @@ public final class ClientMigrationScenarios {
             case MOVED -> {
                 if (own == null || own.teleportSeq() == 0 || own.exactCenterX() < 14.0 || ticks < 20) return;
                 capture(mc, "eternity-moved");
-                onServer(mc, player -> {
-                    var level = player.serverLevel();
-                    var owner = EntityType.ARMOR_STAND.create(level);
-                    require(owner != null, "无法创建重叠境相所有者");
-                    owner.setNoGravity(true);
-                    owner.moveTo(30.5, 64, 12.5, 0, 0);
-                    level.addFreshEntity(owner);
-                    require(RealmManager.open(owner, new MirrorForm(AvernusRealmAspects.INFERNAL.getId(),
-                            List.of(AvernusRealmTraits.BOUNDLESS.getId()))) == RealmResult.OPENED, "开无垠境失败");
-                });
+                onServer(mc, player -> openOtherRealm(player, 30.5, new MirrorForm(AvernusRealmAspects.INFERNAL.getId(),
+                        List.of(AvernusRealmTraits.BOUNDLESS.getId()))));
                 next(Stage.OVERLAP);
             }
             case OVERLAP -> {
@@ -160,10 +155,33 @@ public final class ClientMigrationScenarios {
                 if (winner == null || !winner.hasTrait(AvernusRealmTraits.BOUNDLESS.get())
                         || !meshes.hasLayer(TEST_SECTION, RealmMeshKey.of(winner), RenderType.solid())) return;
                 capture(mc, "overlap");
+                onServer(mc, ClientMigrationScenarios::closeRealms);
+                next(Stage.ISOLATION_OPEN);
+            }
+            case ISOLATION_OPEN -> {
+                if (!realms.isEmpty() || RealmRenderState.active()) return;
                 onServer(mc, player -> {
                     var level = player.serverLevel();
-                    for (Realm realm : RealmSets.of(level).all()) RealmManager.requestClose(level, realm);
+                    level.setBlock(WALL, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
+                    player.teleportTo(level, 9.5, 64, 9.5, Set.of(), 0, 0);
+                    openOtherRealm(player, 16.5, new MirrorForm(AvernusRealmAspects.UMBRAL.getId(),
+                            List.of(AvernusRealmTraits.ISOLATION.getId(), AvernusRealmTraits.BOUNDLESS.getId())));
                 });
+                next(Stage.ISOLATION);
+            }
+            case ISOLATION -> {
+                if (realms.all().size() != 1 || ticks < 120) return;
+                var realm = realms.all().get(0);
+                require(own == null && realm.isolated(), "应从非开镜者视角观察隔绝领域");
+                require(RealmEnclosure.active() && RealmRenderState.hides(WALL), "隔绝领域应封闭视野并隐藏真实墙体");
+                require(meshes.hasLayer(TEST_SECTION, RealmMeshKey.of(realm), RenderType.solid()), "其他玩家也应看到隔绝领域的境面");
+                require(RealmLighting.skyLight(mc.level, WALL, 0) == 15, "隐藏的墙体不应遮蔽天空光");
+                require(realms.geometryAt(mc.player, WALL.getX(), WALL.getZ(), mc.level.getGameTime()) == null,
+                        "其他玩家不能获得隔绝领域的物理能力");
+                require(mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                        && hit.getBlockPos().equals(WALL), "其他玩家的准星应被真实墙体阻挡");
+                capture(mc, "isolation-observer");
+                onServer(mc, ClientMigrationScenarios::closeRealms);
                 next(Stage.CLOSED);
             }
             case CLOSED -> {
@@ -275,6 +293,21 @@ public final class ClientMigrationScenarios {
             boundary.buffers().values().forEach(RealmBufferPool::release);
         }
         Avernus.LOGGER.info("CLIENT_REGRESSION geometry PASSED");
+    }
+
+    private static void openOtherRealm(ServerPlayer player, double x, MirrorForm form) {
+        var level = player.serverLevel();
+        var owner = EntityType.ARMOR_STAND.create(level);
+        require(owner != null, "无法创建其他开镜者");
+        owner.setNoGravity(true);
+        owner.moveTo(x, 64, 12.5, 0, 0);
+        level.addFreshEntity(owner);
+        require(RealmManager.open(owner, form) == RealmResult.OPENED, "其他开镜者开境失败");
+    }
+
+    private static void closeRealms(ServerPlayer player) {
+        var level = player.serverLevel();
+        for (Realm realm : RealmSets.of(level).all()) RealmManager.requestClose(level, realm);
     }
 
     private static void onServer(Minecraft mc, Consumer<ServerPlayer> action) {
