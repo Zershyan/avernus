@@ -24,15 +24,25 @@ public class MirrorAspectRecipe extends ShapedRecipe {
     private static final int CENTER = 4;
 
     private final Ingredient material;
+    private final Ingredient mirror;
 
     public MirrorAspectRecipe(Ingredient material, ItemStack result) {
+        this(material, Ingredient.of(AvernusItems.MIRRORS), result);
+    }
+
+    public MirrorAspectRecipe(Ingredient material, Ingredient mirror, ItemStack result) {
         super("mirror_aspect", CraftingBookCategory.EQUIPMENT, ShapedRecipePattern.of(
-                Map.of('M', material, 'X', Ingredient.of(AvernusItems.MIRRORS)), "MMM", "MXM", "MMM"), result);
+                Map.of('M', material, 'X', mirror), "MMM", "MXM", "MMM"), result);
         this.material = material;
+        this.mirror = mirror;
     }
 
     public Ingredient material() {
         return material;
+    }
+
+    public Ingredient mirror() {
+        return mirror;
     }
 
     private ItemStack result() {
@@ -61,6 +71,8 @@ public class MirrorAspectRecipe extends ShapedRecipe {
 
     public static final StreamCodec<RegistryFriendlyByteBuf, MirrorAspectRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, MirrorAspectRecipe::material,
+            // 网络包里发送已解析的物品列表：客户端在标签同步前就会读取中心格，直接用标签会缓存成空列表
+            Ingredient.CONTENTS_STREAM_CODEC, MirrorAspectRecipe::mirror,
             ItemStack.STREAM_CODEC, MirrorAspectRecipe::result,
             MirrorAspectRecipe::new);
 }
