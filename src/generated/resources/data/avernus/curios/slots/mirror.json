@@ -1,0 +1,7 @@
+{
+  "icon": "avernus:slot/mirror",
+  "order": 220,
+  "validators": [
+    "curios:tag"
+  ]
+}

@@ -10,24 +10,38 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.CompletableFuture;
 
-/** 为玩家声明 Curios 胸饰槽；Curios 未安装时该数据不被读取。 */
+/** 为玩家添加专用的 Curios 镜子槽并定义槽位；Curios 未安装时该数据不被读取。 */
 public class CuriosSlotProvider implements DataProvider {
-    private final PackOutput.PathProvider paths;
+    private static final String SLOT = "mirror";
+    private final PackOutput.PathProvider entities;
+    private final PackOutput.PathProvider slots;
 
     public CuriosSlotProvider(PackOutput output) {
-        this.paths = output.createPathProvider(PackOutput.Target.DATA_PACK, "curios/entities");
+        this.entities = output.createPathProvider(PackOutput.Target.DATA_PACK, "curios/entities");
+        this.slots = output.createPathProvider(PackOutput.Target.DATA_PACK, "curios/slots");
     }
 
     @Override
     public @NotNull CompletableFuture<?> run(@NotNull CachedOutput output) {
-        JsonObject json = new JsonObject();
-        JsonArray entities = new JsonArray();
-        entities.add("player");
-        JsonArray slots = new JsonArray();
-        slots.add("body");
-        json.add("entities", entities);
-        json.add("slots", slots);
-        return DataProvider.saveStable(output, json, paths.json(Avernus.id("player")));
+        JsonObject entity = new JsonObject();
+        JsonArray entityNames = new JsonArray();
+        entityNames.add("player");
+        JsonArray entitySlots = new JsonArray();
+        entitySlots.add("body");
+        entitySlots.add(SLOT);
+        entity.add("entities", entityNames);
+        entity.add("slots", entitySlots);
+
+        JsonObject slot = new JsonObject();
+        slot.addProperty("order", 220);
+        slot.addProperty("icon", "avernus:slot/mirror");
+        JsonArray validators = new JsonArray();
+        validators.add("curios:tag");
+        slot.add("validators", validators);
+
+        return CompletableFuture.allOf(
+                DataProvider.saveStable(output, entity, this.entities.json(Avernus.id("player"))),
+                DataProvider.saveStable(output, slot, this.slots.json(Avernus.id(SLOT))));
     }
 
     @Override

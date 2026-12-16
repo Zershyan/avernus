@@ -121,26 +121,26 @@ public final class GameplayAcceptanceScenarios {
         static void verify(GameTestHelper helper, net.minecraft.world.entity.player.Player player, ItemStack mirror) {
             var stack = new ItemStack(AvernusItems.SILENT_MIRROR.get());
             var inventory = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player).orElseThrow();
-            var body = inventory.getStacksHandler("body").orElseThrow();
-            helper.assertTrue(body.getStacks().getSlots() > 0 && body.getStacks().isItemValid(0, stack), "数据生成的标签和槽允许佩戴镜子");
+            var slot = inventory.getStacksHandler("mirror").orElseThrow();
+            helper.assertTrue(slot.getStacks().getSlots() > 0 && slot.getStacks().isItemValid(0, stack), "数据生成的标签和槽允许佩戴镜子");
             var head = inventory.getStacksHandler("head").orElseThrow();
             helper.assertTrue(head.getStacks().getSlots() > 0 && head.getStacks().isItemValid(0, mirror), "测试须允许额外的头饰槽佩戴镜子");
-            body.getStacks().setStackInSlot(0, stack);
-            helper.assertTrue(ItemStack.matches(AvernusCompatFactory.CURIOS.findWornMirror(player), stack), "胸饰独占时应返回胸饰镜的形态");
-            inventory.setSlotActive("body", 0, false);
-            helper.assertTrue(AvernusCompatFactory.CURIOS.findWornMirror(player).isEmpty(), "禁用胸饰不生效");
-            inventory.setSlotActive("body", 0, true);
-            body.getStacks().setStackInSlot(0, ItemStack.EMPTY);
-            if (body.getCosmeticStacks().getSlots() > 0) {
-                body.getCosmeticStacks().setStackInSlot(0, stack);
-                helper.assertTrue(AvernusCompatFactory.CURIOS.findWornMirror(player).isEmpty(), "装饰胸饰不生效");
+            slot.getStacks().setStackInSlot(0, stack);
+            helper.assertTrue(ItemStack.matches(AvernusCompatFactory.CURIOS.findWornMirror(player), stack), "镜子槽独占时应返回镜子槽镜的形态");
+            inventory.setSlotActive("mirror", 0, false);
+            helper.assertTrue(AvernusCompatFactory.CURIOS.findWornMirror(player).isEmpty(), "禁用镜子槽不生效");
+            inventory.setSlotActive("mirror", 0, true);
+            slot.getStacks().setStackInSlot(0, ItemStack.EMPTY);
+            if (slot.getCosmeticStacks().getSlots() > 0) {
+                slot.getCosmeticStacks().setStackInSlot(0, stack);
+                helper.assertTrue(AvernusCompatFactory.CURIOS.findWornMirror(player).isEmpty(), "装饰槽不生效");
             }
             helper.runAfterDelay(2, () -> {
-                body.getStacks().setStackInSlot(0, ItemStack.EMPTY);
+                slot.getStacks().setStackInSlot(0, ItemStack.EMPTY);
                 head.getStacks().setStackInSlot(0, mirror.copy());
                 helper.runAfterDelay(2, () -> {
                     var found = AvernusCompatFactory.CURIOS.findWornMirror(player);
-                    helper.assertTrue(found.isEmpty(), "仅头饰佩戴镜子却被胸饰查找返回：" + found);
+                    helper.assertTrue(found.isEmpty(), "仅头饰佩戴镜子却被镜子槽查找返回：" + found);
                     helper.succeed();
                 });
             });
