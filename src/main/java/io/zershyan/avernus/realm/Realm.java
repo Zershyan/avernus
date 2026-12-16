@@ -201,12 +201,13 @@ public final class Realm implements RealmView {
         }
     }
 
-    /**
-     * 几何对该主体是否生效：脚底已落到境面层以下的主体留在真实世界（由平等境印负责抬升），
-     * 其余按隔绝规则判定。
-     */
+    /** 隔绝不隐藏领域，只有境面以下的观察者仍看见真实世界。 */
+    public boolean visibleTo(@Nullable Entity viewer) {
+        return viewer == null || !belowSurface(viewer);
+    }
+
     public boolean geometryAppliesTo(@Nullable Entity subject) {
-        return (subject == null || !belowSurface(subject)) && reaches(subject);
+        return visibleTo(subject) && reaches(subject);
     }
 
     /** 脚底低于境面层中线即视为在境面以下。 */

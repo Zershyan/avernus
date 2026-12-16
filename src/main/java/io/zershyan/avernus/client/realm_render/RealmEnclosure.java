@@ -30,7 +30,7 @@ public final class RealmEnclosure {
         Vec3 pos = camera.getPosition();
         long time = level.getGameTime();
         for (Realm realm : RealmSets.of(level).all()) {
-            if (!realm.geometryAppliesTo(camera.getEntity()) || pos.y < realm.height() - 1) continue;
+            if (!realm.visibleTo(camera.getEntity()) || pos.y < realm.height() - 1) continue;
             double radius = realm.waveRadius(time);
             if (radius > 0.0 && inside(pos.x - realm.exactCenterX(), pos.z - realm.exactCenterZ(), realm.radius())
                     && inside(pos.x - realm.sourceX(), pos.z - realm.sourceZ(), radius)) {

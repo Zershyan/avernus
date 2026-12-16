@@ -1,6 +1,8 @@
 package io.zershyan.avernus.realm;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +27,11 @@ public final class RealmSets {
 
     public static RealmSet of(Level level) {
         return side(level.isClientSide).computeIfAbsent(level.dimension(), key -> new RealmSet());
+    }
+
+    public static @Nullable Realm visibleAt(BlockGetter getter, @Nullable Entity viewer, BlockPos pos) {
+        if (!(getter instanceof Level level)) return null;
+        return of(level).visibleAt(viewer, pos.getX(), pos.getZ(), level.getGameTime());
     }
 
     /** 非 Level 的查询视图（区块网格区域、寻路区域等）返回空，由调用方自行提供 Level。 */

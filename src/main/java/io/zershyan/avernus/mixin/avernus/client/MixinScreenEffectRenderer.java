@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import io.zershyan.avernus.realm.RealmPhysics;
+import io.zershyan.avernus.realm.RealmSets;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
@@ -18,6 +19,6 @@ public abstract class MixinScreenEffectRenderer {
     @WrapOperation(method = "getOverlayBlock", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
     private static BlockState avernus$effective(Level level, BlockPos pos, Operation<BlockState> original, @Local(argsOnly = true) Player player) {
-        return RealmPhysics.interior(level, player, pos, original.call(level, pos));
+        return RealmPhysics.interior(RealmSets.visibleAt(level, player, pos), pos, original.call(level, pos));
     }
 }

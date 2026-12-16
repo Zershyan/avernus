@@ -14,6 +14,8 @@ import io.zershyan.avernus.registry.AvernusAttachments;
 import io.zershyan.avernus.registry.AvernusRealmAspects;
 import io.zershyan.avernus.registry.AvernusRealmTraits;
 import io.zershyan.avernus.registry.config.ServerConfig;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -27,6 +29,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -279,6 +287,43 @@ public final class RealmAttributeScenarios {
             assertClear(helper, scene.target());
             helper.assertTrue(AvernusApi.realmAt(scene.target()) == null, "隔绝境印不得把其他生物纳入当前境");
             helper.assertTrue(AvernusApi.realmAt(helper.getLevel(), scene.target().getBlockX(), scene.target().getBlockZ()) == scene.realm(), "坐标查询仍应保留不区分主体的语义");
+        });
+    }
+
+    @GameTest(template = "empty", batch = "isolation_wall", timeoutTicks = 260)
+    public static void isolationHidesWallsButOnlyOwnerCanPassAndAttack(GameTestHelper helper) {
+        helper.setBlock(5, 2, 8, Blocks.STONE);
+        helper.setBlock(5, 3, 8, Blocks.STONE);
+        var owner = player(helper, 4.5);
+        withRealm(helper, AvernusRealmAspects.UMBRAL.getId(), owner, List.of(AvernusRealmTraits.ISOLATION.getId()), scene -> {
+            var level = helper.getLevel();
+            var wall = helper.absolutePos(new BlockPos(5, 3, 8));
+            var box = new AABB(wall).deflate(0.01);
+            var target = scene.target();
+            var viewer = player(helper, 4.5);
+            try {
+                helper.assertTrue(RealmSets.visibleAt(level, owner, wall) == scene.realm(), "开镜者应看见领域");
+                helper.assertTrue(RealmSets.visibleAt(level, viewer, wall) == scene.realm(), "其他玩家也应看见领域");
+                helper.assertTrue(level.noCollision(owner, box), "开镜者应能穿墙");
+                helper.assertFalse(level.noCollision(viewer, box), "其他玩家仍应被看不见的墙挡住");
+                helper.assertFalse(level.noCollision(target, box), "生物仍应被真实墙体挡住");
+                helper.assertFalse(target.hasLineOfSight(owner), "生物的视线不能穿墙");
+
+                owner.lookAt(EntityAnchorArgument.Anchor.EYES, target.getEyePosition());
+                viewer.lookAt(EntityAnchorArgument.Anchor.EYES, target.getEyePosition());
+                var blocked = ProjectileUtil.getHitResultOnViewVector(viewer, target::equals, 3.0);
+                helper.assertTrue(blocked instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                        && hit.getBlockPos().equals(wall), "其他玩家应选中墙而非墙后的生物");
+                var aimed = ProjectileUtil.getHitResultOnViewVector(owner, target::equals, 3.0);
+                helper.assertTrue(aimed instanceof EntityHitResult hit && hit.getEntity() == target, "开镜者应选中墙后的生物");
+                target.setInvulnerable(false);
+                float health = target.getHealth();
+                owner.attack(target);
+                helper.assertTrue(target.getHealth() < health, "开镜者应能伤害墙后的生物");
+                helper.assertBlockPresent(Blocks.STONE, 5, 3, 8);
+            } finally {
+                viewer.discard();
+            }
         });
     }
 

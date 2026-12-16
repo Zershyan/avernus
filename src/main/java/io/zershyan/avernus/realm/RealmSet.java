@@ -77,6 +77,14 @@ public final class RealmSet {
         return null;
     }
 
+    /** 同一列的可见领域与实际碰撞领域可能不同。 */
+    public @Nullable Realm visibleAt(@Nullable Entity viewer, int x, int z, long gameTime) {
+        for (Realm realm : realms) {
+            if (realm.visibleTo(viewer) && realm.covers(x, z, gameTime)) return realm;
+        }
+        return null;
+    }
+
     /** 该列对指定主体生效的几何领域：已被波纹覆盖、几何适用且序号最新者。 */
     public @Nullable Realm geometryAt(@Nullable Entity subject, int x, int z, long gameTime) {
         for (Realm realm : realms) {

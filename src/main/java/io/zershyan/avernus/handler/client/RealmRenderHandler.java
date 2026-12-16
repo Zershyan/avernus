@@ -13,6 +13,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
+import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
@@ -34,6 +35,16 @@ public final class RealmRenderHandler {
     public static void onRenderStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) RealmRenderState.renderWeakWaterAbyss(event);
         else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) RealmEnvironment.render(event);
+    }
+
+    @SubscribeEvent
+    public static void onBlockHighlight(RenderHighlightEvent.Block event) {
+        var pos = event.getTarget().getBlockPos();
+        if (!RealmRenderState.hides(pos)) return;
+        var viewer = event.getCamera().getEntity();
+        if (viewer == null) return;
+        var realm = RealmSets.visibleAt(viewer.level(), viewer, pos);
+        if (realm != null && !realm.reaches(viewer)) event.setCanceled(true);
     }
 
     @SubscribeEvent

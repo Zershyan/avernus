@@ -64,7 +64,7 @@ final class RealmColumns {
         long time = level.getGameTime();
         List<Candidate> candidates = new ArrayList<>();
         for (Realm realm : RealmSets.of(level).all()) {
-            if (!realm.geometryAppliesTo(viewer)) continue;
+            if (!realm.visibleTo(viewer)) continue;
             Realm.Coverage coverage = realm.coverage(time);
             if (coverage.wave() <= 0.0) continue;
             RealmMeshKey key = RealmMeshKey.of(realm);

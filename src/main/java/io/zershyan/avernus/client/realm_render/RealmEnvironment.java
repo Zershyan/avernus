@@ -45,8 +45,7 @@ public final class RealmEnvironment {
         Camera camera = mc.gameRenderer.getMainCamera();
         Realm realm = null;
         if (level != null && camera.isInitialized()) {
-            Vec3 pos = camera.getPosition();
-            realm = RealmSets.of(level).geometryAt(camera.getEntity(), Mth.floor(pos.x), Mth.floor(pos.z), level.getGameTime());
+            realm = RealmSets.visibleAt(level, camera.getEntity(), camera.getBlockPosition());
         }
         if (realm != null) {
             current = realm;

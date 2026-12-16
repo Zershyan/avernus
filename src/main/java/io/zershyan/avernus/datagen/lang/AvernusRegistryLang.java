@@ -48,7 +48,8 @@ public class AvernusRegistryLang extends AvernusLang {
                 "Increases the owner's attack damage; reduces that of foes inside.", "提高开境者的攻击伤害，降低境内敌方生物的攻击伤害。");
 
         trait(AvernusRealmTraits.ISOLATION, "Isolation", "隔绝",
-                "The rewritten ground exists for the owner alone", "重写的地形只对开境者生效");
+                "Everyone sees the realm, but only the mirror wielder can move and attack through walls",
+                "所有玩家都能看见领域，但只有开镜者能穿墙移动和攻击");
         trait(AvernusRealmTraits.ANNIHILATION, "Annihilation", "湮没",
                 "Creatures slain inside drop nothing", "境内死去的生物不留下任何掉落物");
         trait(AvernusRealmTraits.ILLUSION, "Illusion", "幻化",
