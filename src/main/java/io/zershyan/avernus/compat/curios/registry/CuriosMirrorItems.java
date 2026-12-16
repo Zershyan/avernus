@@ -4,7 +4,7 @@ import io.zershyan.avernus.api.AvernusApi;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
-/** 把全部镜子登记为 Curios 胸饰。 */
+/** 把全部镜子登记为 Curios 镜子槽物品。 */
 public final class CuriosMirrorItems {
     private CuriosMirrorItems() {
     }
