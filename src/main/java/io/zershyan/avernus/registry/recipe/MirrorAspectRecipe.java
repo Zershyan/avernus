@@ -22,13 +22,19 @@ public class MirrorAspectRecipe extends ShapedRecipe {
     private static final int CENTER = 4;
 
     private final Ingredient material;
+    private final Ingredient mirror;
 
     public MirrorAspectRecipe(ResourceLocation id, Ingredient material, ItemStack result) {
+        this(id, material, Ingredient.of(AvernusItems.MIRRORS), result);
+    }
+
+    public MirrorAspectRecipe(ResourceLocation id, Ingredient material, Ingredient mirror, ItemStack result) {
         super(id, "mirror_aspect", CraftingBookCategory.EQUIPMENT, 3, 3, NonNullList.of(Ingredient.EMPTY,
                 material, material, material,
-                material, Ingredient.of(AvernusItems.MIRRORS), material,
+                material, mirror, material,
                 material, material, material), result);
         this.material = material;
+        this.mirror = mirror;
     }
 
     public Ingredient material() {
@@ -63,12 +69,14 @@ public class MirrorAspectRecipe extends ShapedRecipe {
 
         @Override
         public MirrorAspectRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
-            return new MirrorAspectRecipe(id, Ingredient.fromNetwork(buf), buf.readItem());
+            return new MirrorAspectRecipe(id, Ingredient.fromNetwork(buf), Ingredient.fromNetwork(buf), buf.readItem());
         }
 
         @Override
         public void toNetwork(FriendlyByteBuf buf, MirrorAspectRecipe recipe) {
             recipe.material.toNetwork(buf);
+            // 随包发送已解析的物品列表：客户端在标签同步前就会调用 isIncomplete()，直接用标签会缓存成空标签屏障
+            recipe.mirror.toNetwork(buf);
             buf.writeItem(recipe.getResultItem(null));
         }
     }
