@@ -38,6 +38,7 @@
   ],
   "client": [
     "avernus.client.MixinBlockEntityRenderDispatcher",
+    "avernus.client.MixinByteBufferBuilder",
     "avernus.client.MixinCamera",
     "avernus.client.MixinEntityRenderDispatcher",
     "avernus.client.MixinEntityRenderer",

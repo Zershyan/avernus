@@ -72,13 +72,13 @@ final class RealmSectionMeshes {
     private record CpuLayer(ByteBufferBuilder bytes, @Nullable MeshData data) {
         void close() {
             if (data != null) data.close();
-            bytes.close();
+            RealmByteBufferPool.release(bytes);
         }
     }
 
     private record Builder(ByteBufferBuilder bytes, BufferBuilder vertices) {
         static Builder create() {
-            ByteBufferBuilder bytes = new ByteBufferBuilder(4096);
+            ByteBufferBuilder bytes = RealmByteBufferPool.acquire();
             return new Builder(bytes, new BufferBuilder(bytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK));
         }
     }
@@ -141,7 +141,7 @@ final class RealmSectionMeshes {
             return layers;
         } catch (RuntimeException | Error failure) {
             layers.values().forEach(CpuLayer::close);
-            builders.forEach((type, builder) -> { if (!layers.containsKey(type)) builder.bytes.close(); });
+            builders.forEach((type, builder) -> { if (!layers.containsKey(type)) RealmByteBufferPool.release(builder.bytes); });
             throw failure;
         }
     }
@@ -220,7 +220,7 @@ final class RealmSectionMeshes {
                 } finally {
                     if (!transferred && data != null) data.close();
                     if (vertices != null) vertices.close();
-                    cpu.bytes.close();
+                    RealmByteBufferPool.release(cpu.bytes);
                 }
             }
             return new Mesh(layers, size);
@@ -234,7 +234,7 @@ final class RealmSectionMeshes {
     }
 
     private ByteBufferBuilder sortBuffer() {
-        if (sortBuffer == null) sortBuffer = new ByteBufferBuilder(4096);
+        if (sortBuffer == null) sortBuffer = RealmByteBufferPool.acquire();
         return sortBuffer;
     }
 
@@ -305,7 +305,7 @@ final class RealmSectionMeshes {
     void reset() {
         sections.values().forEach(this::close);
         sections.clear();
-        if (sortBuffer != null) sortBuffer.close();
+        if (sortBuffer != null) RealmByteBufferPool.release(sortBuffer);
         sortBuffer = null;
     }
 }
