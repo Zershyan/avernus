@@ -43,7 +43,7 @@ public final class RealmPresenceTracker {
         if (geometry.signature() != old.checkedGeometry() || pending && !affected) escapeIfEmbedded(level, entity);
         if (entity.isInWater()) guard = false;
         else if (entered || released || guard && entity.onGround()) {
-            boolean supported = noCollision(level, entity, entity.getBoundingBox().move(0.0, -SUPPORT_PROBE, 0.0));
+            boolean supported = !noCollision(level, entity, entity.getBoundingBox().move(0.0, -SUPPORT_PROBE, 0.0));
             if (supported && entity.onGround()) guard = false;
             else if ((entered || released) && !supported) guard = true;
         }
