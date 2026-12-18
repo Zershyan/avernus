@@ -57,6 +57,7 @@ public class ModRecipeProvider extends RecipeProvider {
         trait(output, AvernusRealmTraits.ETERNITY, Items.NETHER_STAR);
         trait(output, AvernusRealmTraits.EQUALITY, Items.EMERALD);
         trait(output, AvernusRealmTraits.FREEDOM, Items.ELYTRA);
+        trait(output, AvernusRealmTraits.VEIL, Items.FERMENTED_SPIDER_EYE);
     }
 
     private static void aspect(RecipeOutput output, MirrorItem mirror, ItemLike material) {

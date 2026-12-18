@@ -3,6 +3,7 @@ package io.zershyan.avernus.registry;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.zershyan.avernus.Avernus;
+import io.zershyan.avernus.client.mirror.MirrorRenderer;
 import io.zershyan.avernus.client.mirror.MirrorSolid;
 import io.zershyan.avernus.client.realm_render.RealmEnvironment;
 import io.zershyan.avernus.client.realm_render.RealmRenderState;
@@ -38,7 +39,7 @@ public final class AvernusShaders {
         POST_BLOOM_DOWN("realm_post_bloom_down", DefaultVertexFormat.POSITION),
         POST_BLOOM_UP("realm_post_bloom_up", DefaultVertexFormat.POSITION),
         POST_COMPOSITE("realm_post_composite", DefaultVertexFormat.POSITION),
-        MIRROR("rendertype_realm_mirror", DefaultVertexFormat.NEW_ENTITY);
+        MIRROR("rendertype_realm_mirror", MirrorRenderer.FORMAT);
 
         public final String path;
         private final VertexFormat format;

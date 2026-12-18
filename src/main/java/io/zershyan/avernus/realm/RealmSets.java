@@ -30,8 +30,12 @@ public final class RealmSets {
     }
 
     public static @Nullable Realm visibleAt(BlockGetter getter, @Nullable Entity viewer, BlockPos pos) {
+        return visibleAt(getter, viewer, viewer, pos);
+    }
+
+    public static @Nullable Realm visibleAt(BlockGetter getter, @Nullable Entity observer, @Nullable Entity camera, BlockPos pos) {
         if (!(getter instanceof Level level)) return null;
-        return of(level).visibleAt(viewer, pos.getX(), pos.getZ(), level.getGameTime());
+        return of(level).visibleAt(observer, camera, pos.getX(), pos.getZ(), level.getGameTime());
     }
 
     /** 非 Level 的查询视图（区块网格区域、寻路区域等）返回空，由调用方自行提供 Level。 */

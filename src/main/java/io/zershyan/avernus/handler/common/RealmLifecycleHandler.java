@@ -5,12 +5,14 @@ import io.zershyan.avernus.realm.RealmManager;
 import io.zershyan.avernus.realm.RealmSets;
 import io.zershyan.avernus.realm.RealmSync;
 import io.zershyan.avernus.compat.curios.registry.CuriosToggleMirrorPacket;
+import io.zershyan.avernus.registry.AvernusAttachments;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -75,6 +77,13 @@ public final class RealmLifecycleHandler {
     public static void onJoin(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity living) {
             RealmManager.PendingCooldowns.apply(living);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLeave(EntityLeaveLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel && event.getEntity() instanceof LivingEntity living) {
+            living.removeData(AvernusAttachments.VEILED_REALM_OWNER);
         }
     }
 

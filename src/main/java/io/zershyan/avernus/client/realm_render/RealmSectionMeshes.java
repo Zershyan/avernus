@@ -141,7 +141,9 @@ final class RealmSectionMeshes {
             return layers;
         } catch (RuntimeException | Error failure) {
             layers.values().forEach(CpuLayer::close);
-            builders.forEach((type, builder) -> { if (!layers.containsKey(type)) RealmByteBufferPool.release(builder.bytes); });
+            builders.forEach((type, builder) -> {
+                if (!layers.containsKey(type)) builder.bytes.close();
+            });
             throw failure;
         }
     }

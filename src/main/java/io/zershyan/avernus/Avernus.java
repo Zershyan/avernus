@@ -4,7 +4,6 @@ import io.zershyan.avernus.compat.AvernusCompatFactory;
 import io.zershyan.avernus.registry.AvernusAttachments;
 import io.zershyan.avernus.registry.AvernusConfigs;
 import io.zershyan.avernus.registry.AvernusDataComponents;
-import io.zershyan.avernus.registry.AvernusEntities;
 import io.zershyan.avernus.registry.AvernusEvents;
 import io.zershyan.avernus.registry.AvernusItemExtensions;
 import io.zershyan.avernus.registry.AvernusItems;
@@ -46,7 +45,6 @@ public class Avernus {
         AvernusRealmAspects.doRegister(modEventBus);
         AvernusConfigs.doRegister(modContainer, dist);
         AvernusDataComponents.doRegister(modEventBus);
-        AvernusEntities.doRegister(modEventBus, dist);
         AvernusCompatFactory.register(neoEventBus, modEventBus);
 
         if (dist.isClient()) {

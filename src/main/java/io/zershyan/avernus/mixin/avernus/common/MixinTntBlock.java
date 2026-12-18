@@ -24,16 +24,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinTntBlock {
     @Inject(method = "explode(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;)V", at = @At("HEAD"), cancellable = true)
     private static void avernus$preventPriming(Level level, BlockPos pos, @Nullable LivingEntity igniter, CallbackInfo ci) {
-        if (RealmProtection.isProtected(level, pos)) ci.cancel();
+        if (RealmProtection.isProtected(level, igniter, pos)) ci.cancel();
     }
 
     @Inject(method = "wasExploded", at = @At("HEAD"), cancellable = true)
     private void avernus$preventChainReaction(Level level, BlockPos pos, Explosion explosion, CallbackInfo ci) {
-        if (RealmProtection.isProtected(level, pos)) ci.cancel();
+        if (RealmProtection.isProtected(level, explosion.getIndirectSourceEntity(), pos)) ci.cancel();
     }
 
     @Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)
     private void avernus$keepIgniter(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<ItemInteractionResult> ci) {
-        if ((stack.is(Items.FIRE_CHARGE) || stack.is(Items.FLINT_AND_STEEL)) && RealmProtection.isProtected(level, pos)) ci.setReturnValue(ItemInteractionResult.FAIL);
+        if ((stack.is(Items.FIRE_CHARGE) || stack.is(Items.FLINT_AND_STEEL)) && RealmProtection.isProtected(level, player, pos)) ci.setReturnValue(ItemInteractionResult.FAIL);
     }
 }

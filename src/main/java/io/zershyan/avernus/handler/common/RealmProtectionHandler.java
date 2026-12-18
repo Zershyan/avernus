@@ -14,31 +14,32 @@ import net.neoforged.neoforge.event.level.PistonEvent;
 
 import java.util.List;
 
-/** 领域覆盖区的全来源方块保护兜底：玩家的挖掘与放置已在 MixinPlayer/MixinItemStack 中如冒险模式般禁止。 */
 public final class RealmProtectionHandler {
     private RealmProtectionHandler() {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onBreak(BlockEvent.BreakEvent event) {
-        if (event.getLevel() instanceof Level level && RealmProtection.isProtected(level, event.getPos())) event.setCanceled(true);
+        if (event.getLevel() instanceof Level level && RealmProtection.isProtected(level, event.getPlayer(), event.getPos())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingDestroy(LivingDestroyBlockEvent event) {
-        if (RealmProtection.isProtected(event.getEntity().level(), event.getPos())) event.setCanceled(true);
+        var entity = event.getEntity();
+        if (RealmProtection.isProtected(entity.level(), entity, event.getPos())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onBlockDrops(BlockDropsEvent event) {
         var level = event.getLevel();
-        if (RealmProtection.isProtected(level, event.getPos())
+        if (RealmProtection.isProtected(level, event.getBreaker(), event.getPos())
                 && level.getBlockState(event.getPos()).is(event.getState().getBlock())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDetonate(ExplosionEvent.Detonate event) {
-        event.getAffectedBlocks().removeIf(pos -> RealmProtection.isProtected(event.getLevel(), pos));
+        var source = event.getExplosion().getIndirectSourceEntity();
+        event.getAffectedBlocks().removeIf(pos -> RealmProtection.isProtected(event.getLevel(), source, pos));
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -47,7 +48,7 @@ public final class RealmProtectionHandler {
         var snapshots = event instanceof BlockEvent.EntityMultiPlaceEvent multi
                 ? multi.getReplacedBlockSnapshots() : List.of(event.getBlockSnapshot());
         for (var snapshot : snapshots) {
-            if (RealmProtection.blocksMutation(level, snapshot.getPos(), snapshot.getState(), snapshot.getCurrentState())) {
+            if (RealmProtection.blocksMutation(level, event.getEntity(), snapshot.getPos(), snapshot.getState(), snapshot.getCurrentState())) {
                 event.setCanceled(true);
                 return;
             }

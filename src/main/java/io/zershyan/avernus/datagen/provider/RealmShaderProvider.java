@@ -75,10 +75,6 @@ public final class RealmShaderProvider implements DataProvider {
         uniform(uniforms, "ColorModulator", "float", 1, 1, 1, 1);
         uniform(uniforms, "Light0_Direction", "float", 0, 0, 0);
         uniform(uniforms, "Light1_Direction", "float", 0, 0, 0);
-        uniform(uniforms, "FogStart", "float", 0);
-        uniform(uniforms, "FogEnd", "float", 1);
-        uniform(uniforms, "FogColor", "float", 0, 0, 0, 0);
-        uniform(uniforms, "FogShape", "int", 0);
         uniform(uniforms, "GameTime", "float", 0);
         return program;
     }

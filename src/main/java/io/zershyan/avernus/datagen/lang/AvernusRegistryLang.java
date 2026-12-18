@@ -1,6 +1,5 @@
 package io.zershyan.avernus.datagen.lang;
 
-import io.zershyan.avernus.registry.AvernusEntities;
 import io.zershyan.avernus.registry.AvernusItems;
 import io.zershyan.avernus.registry.AvernusRealmAspects;
 import io.zershyan.avernus.registry.AvernusRealmTraits;
@@ -38,8 +37,6 @@ public class AvernusRegistryLang extends AvernusLang {
         subtitle(AvernusSounds.CONTRACT, "Realm recedes", "领域收缩");
         subtitle(AvernusSounds.MIRROR_RETURN, "Mirror returns", "镜子归来");
 
-        addFinalEntry(AvernusEntities.MIRROR.get(), "Mirror of Avernus", "阿维尔诺之镜");
-
         aspect(AvernusRealmAspects.UMBRAL, "Umbral", "幽冥",
                 "Grants the owner greater movement speed and jump strength; slows foes inside.", "提高开境者的移速与跳跃强度，降低境内敌方生物的移速。");
         aspect(AvernusRealmAspects.SILENT, "Silent", "寂静",
@@ -48,8 +45,11 @@ public class AvernusRegistryLang extends AvernusLang {
                 "Increases the owner's attack damage; reduces that of foes inside.", "提高开境者的攻击伤害，降低境内敌方生物的攻击伤害。");
 
         trait(AvernusRealmTraits.ISOLATION, "Isolation", "隔绝",
-                "Everyone sees the realm, but only the mirror wielder can move and attack through walls",
-                "所有玩家都能看见领域，但只有开镜者能穿墙移动和攻击");
+                "Restricts the realm's rules to the mirror wielder without hiding it. Other players still obey the real terrain and fluids",
+                "只让开镜者受领域规则影响，不隐藏领域；其他玩家的碰撞和氧气仍按真实地形与流体计算");
+        trait(AvernusRealmTraits.VEIL, "Veil", "虚隐",
+                "Only the mirror wielder sees the realm. Other players cannot see the wielder, but interactions and mob targeting are unchanged",
+                "只有开镜者能看见领域；其他玩家看不见开镜者，但不影响交互和生物寻敌");
         trait(AvernusRealmTraits.ANNIHILATION, "Annihilation", "湮没",
                 "Creatures slain inside drop nothing", "境内死去的生物不留下任何掉落物");
         trait(AvernusRealmTraits.ILLUSION, "Illusion", "幻化",

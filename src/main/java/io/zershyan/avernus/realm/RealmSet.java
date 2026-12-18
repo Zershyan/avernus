@@ -79,8 +79,12 @@ public final class RealmSet {
 
     /** 同一列的可见领域与实际碰撞领域可能不同。 */
     public @Nullable Realm visibleAt(@Nullable Entity viewer, int x, int z, long gameTime) {
+        return visibleAt(viewer, viewer, x, z, gameTime);
+    }
+
+    public @Nullable Realm visibleAt(@Nullable Entity observer, @Nullable Entity camera, int x, int z, long gameTime) {
         for (Realm realm : realms) {
-            if (realm.visibleTo(viewer) && realm.covers(x, z, gameTime)) return realm;
+            if (realm.visibleTo(observer, camera) && realm.covers(x, z, gameTime)) return realm;
         }
         return null;
     }
@@ -93,7 +97,15 @@ public final class RealmSet {
         return null;
     }
 
-    /** 该列的效果领域：不区分主体，取已覆盖的最新领域。 */
+    /** 该列对指定主体生效的规则领域，不受境面高度限制。 */
+    public @Nullable Realm ruleAt(@Nullable Entity subject, int x, int z, long gameTime) {
+        for (Realm realm : realms) {
+            if (realm.reaches(subject) && realm.covers(x, z, gameTime)) return realm;
+        }
+        return null;
+    }
+
+    /** 该列覆盖的最新领域，不区分主体。 */
     public @Nullable Realm effectAt(int x, int z, long gameTime) {
         for (Realm realm : realms) {
             if (realm.covers(x, z, gameTime)) return realm;
@@ -101,7 +113,7 @@ public final class RealmSet {
         return null;
     }
 
-    /** 该列是否被任一领域覆盖（方块保护使用并集）。 */
+    /** 该列是否被任一领域覆盖。 */
     public boolean anyCovers(int x, int z, long gameTime) {
         return effectAt(x, z, gameTime) != null;
     }

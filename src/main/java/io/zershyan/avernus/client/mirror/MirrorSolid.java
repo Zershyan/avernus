@@ -83,7 +83,7 @@ public record MirrorSolid(List<Face> faces) {
         }
 
         MirrorSolid build() {
-            float half = MirrorEntityRenderer.SIZE / 2;
+            float half = MirrorRenderer.SIZE / 2;
             face(new Vector3f(0, 0, -1), new float[]{-half, -half, -FRAME, -half, half, -FRAME, half, half, -FRAME, half, -half, -FRAME},
                     new float[]{0, 1, 0, 0, 1, 0, 1, 1});
             for (int y = 0; y < height; y++) {
@@ -127,11 +127,11 @@ public record MirrorSolid(List<Face> faces) {
         }
 
         private float px(int x) {
-            return (float) x / width * MirrorEntityRenderer.SIZE - MirrorEntityRenderer.SIZE / 2;
+            return (float) x / width * MirrorRenderer.SIZE - MirrorRenderer.SIZE / 2;
         }
 
         private float py(int y) {
-            return MirrorEntityRenderer.SIZE / 2 - (float) y / height * MirrorEntityRenderer.SIZE;
+            return MirrorRenderer.SIZE / 2 - (float) y / height * MirrorRenderer.SIZE;
         }
 
         private void face(Vector3f normal, float[] xyz, float[] uv) {

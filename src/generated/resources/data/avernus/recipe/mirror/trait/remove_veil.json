@@ -1,0 +1,8 @@
+{
+  "type": "avernus:mirror_trait",
+  "material": {
+    "item": "avernus:veil_sigil"
+  },
+  "remove": true,
+  "trait": "avernus:veil"
+}

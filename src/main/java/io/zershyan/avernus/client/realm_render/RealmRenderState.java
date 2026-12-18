@@ -52,6 +52,7 @@ public final class RealmRenderState {
         COLUMNS.close();
         RealmEnclosure.reset();
         MESHES.reset();
+        SodiumTerrain.reset();
         DRAW.clear();
         SUPPLEMENT.clear();
     }
@@ -74,7 +75,7 @@ public final class RealmRenderState {
         MESHES.dirty(x, y, z);
     }
 
-    public static void prepare(ClientLevel level, ViewArea view, Camera camera, Frustum frustum, List<RenderSection> vanilla) {
+    private static BlockPos updateColumns(ClientLevel level, Camera camera, int viewDistance) {
         if (world != level) {
             reset();
             world = level;
@@ -83,9 +84,21 @@ public final class RealmRenderState {
         BlockPos center = player != null ? player.blockPosition() : camera.getBlockPosition();
         cameraPosition = camera.getPosition();
         RealmEnclosure.update(level, camera);
-        boolean wasActive = active();
         COLUMNS.update(level, camera.getEntity(), SectionPos.blockToSectionCoord(center.getX()),
-                SectionPos.blockToSectionCoord(center.getZ()), view.getViewDistance());
+                SectionPos.blockToSectionCoord(center.getZ()), viewDistance);
+        return center;
+    }
+
+    public static void prepareSodium(ClientLevel level, Camera camera) {
+        boolean wasActive = active();
+        updateColumns(level, camera, Minecraft.getInstance().options.getEffectiveRenderDistance());
+        if (wasActive && !active()) MESHES.reset();
+        SodiumTerrain.prepare(level, COLUMNS, MESHES, cameraPosition);
+    }
+
+    public static void prepare(ClientLevel level, ViewArea view, Camera camera, Frustum frustum, List<RenderSection> vanilla) {
+        boolean wasActive = active();
+        BlockPos center = updateColumns(level, camera, view.getViewDistance());
         DRAW.clear();
         SUPPLEMENT.clear();
         long time = level.getGameTime();
@@ -100,7 +113,8 @@ public final class RealmRenderState {
                 prepareActive(level, view, frustum, vanilla, regions);
             }
             for (var realm : realms) {
-                if (!realm.visibleTo(camera.getEntity()) || realm.closeTime() >= 0 || time > realm.startTime() + realm.timeline().shatterDelay()) continue;
+                if (!RealmVisibility.visibleToCamera(realm, camera.getEntity()) || realm.closeTime() >= 0
+                        || time > realm.startTime() + realm.timeline().shatterDelay()) continue;
                 warming = true;
                 if (time == warmTick) break;
                 if (regions == null) regions = new RenderRegionCache();
@@ -138,7 +152,7 @@ public final class RealmRenderState {
         if (RealmEnclosure.active()) DRAW.removeIf(section -> !RealmEnclosure.keeps(section));
         if (!SUPPLEMENT.isEmpty()) DRAW.sort(Comparator.comparingDouble(RealmRenderState::distance));
         relevant.sort(Comparator.comparingDouble(RealmRenderState::distance));
-        for (RenderSection section : relevant) requestSurface(level, regions, section);
+        for (RenderSection section : relevant) requestSurface(level, regions, section.getOrigin());
         for (RenderSection section : relevant) requestBoundary(level, regions, section);
     }
 
@@ -151,8 +165,7 @@ public final class RealmRenderState {
         return ChunkPos.asLong(SectionPos.blockToSectionCoord(origin.getX()), SectionPos.blockToSectionCoord(origin.getZ()));
     }
 
-    private static void requestSurface(ClientLevel level, RenderRegionCache regions, RenderSection section) {
-        BlockPos origin = section.getOrigin();
+    static void requestSurface(ClientLevel level, RenderRegionCache regions, BlockPos origin) {
         long key = SectionPos.asLong(origin);
         for (var style : COLUMNS.styles(chunk(origin))) {
             if (sameLayer(style.key(), origin)) MESHES.request(level, regions, key, style.key(), cameraPosition);
@@ -200,18 +213,21 @@ public final class RealmRenderState {
     }
 
     public static void draw(RenderSection section, RenderType type, ShaderInstance shader, Runnable drawOriginal) {
-        BlockPos origin = section.getOrigin();
+        draw(section.getOrigin(), type, shader, section.getCompiled().isEmpty(type) ? null : drawOriginal);
+    }
+
+    static void draw(BlockPos origin, RenderType type, ShaderInstance shader, @Nullable Runnable drawOriginal) {
         long chunk = chunk(origin), pos = SectionPos.asLong(origin);
         var uniform = shader.getUniform("RealmSectionOrigin");
         var mode = shader.getUniform("RealmMeshMode");
         var label = shader.getUniform("RealmStyle");
         if (uniform == null || mode == null || label == null) {
-            if (!section.getCompiled().isEmpty(type)) drawOriginal.run();
+            if (drawOriginal != null) drawOriginal.run();
             return;
         }
         uniform.set(origin.getX(), origin.getY(), origin.getZ());
         uniform.upload();
-        if (!section.getCompiled().isEmpty(type)) {
+        if (drawOriginal != null) {
             mode.set(COLUMNS.minimumLayer(chunk) < origin.getY() + 16 || COLUMNS.abyss.hasTile(chunk) ? 0 : -1);
             mode.upload();
             drawOriginal.run();

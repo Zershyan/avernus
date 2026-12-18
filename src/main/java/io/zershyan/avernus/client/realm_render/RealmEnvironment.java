@@ -1,7 +1,6 @@
 package io.zershyan.avernus.client.realm_render;
 
 import io.zershyan.avernus.realm.Realm;
-import io.zershyan.avernus.realm.RealmSets;
 import io.zershyan.avernus.registry.config.ClientConfig;
 import io.zershyan.avernus.registry.config.RealmFxQuality;
 import net.minecraft.client.Camera;
@@ -45,7 +44,7 @@ public final class RealmEnvironment {
         Camera camera = mc.gameRenderer.getMainCamera();
         Realm realm = null;
         if (level != null && camera.isInitialized()) {
-            realm = RealmSets.visibleAt(level, camera.getEntity(), camera.getBlockPosition());
+            realm = RealmVisibility.visibleAt(level, camera.getEntity(), camera.getBlockPosition());
         }
         if (realm != null) {
             current = realm;

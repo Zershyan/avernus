@@ -9,7 +9,10 @@ import io.zershyan.avernus.api.realm.RealmResult;
 import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.realm.RealmAttributeEffects;
 import io.zershyan.avernus.realm.RealmManager;
+import io.zershyan.avernus.realm.RealmPhysics;
 import io.zershyan.avernus.realm.RealmSets;
+import io.zershyan.avernus.realm.RealmTerrain;
+import io.zershyan.avernus.realm.RealmTraitEffects;
 import io.zershyan.avernus.registry.AvernusAttachments;
 import io.zershyan.avernus.registry.AvernusRealmAspects;
 import io.zershyan.avernus.registry.AvernusRealmTraits;
@@ -20,6 +23,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,6 +34,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -304,6 +309,11 @@ public final class RealmAttributeScenarios {
             try {
                 helper.assertTrue(RealmSets.visibleAt(level, owner, wall) == scene.realm(), "开镜者应看见领域");
                 helper.assertTrue(RealmSets.visibleAt(level, viewer, wall) == scene.realm(), "其他玩家也应看见领域");
+                Vec3 original = viewer.position();
+                viewer.setPos(original.add(0, -3, 0));
+                helper.assertTrue(scene.realm().belowSurface(viewer), "旁观者应低于境面");
+                helper.assertTrue(RealmSets.visibleAt(level, viewer, wall) == scene.realm(), "低处旁观者也应看见隔绝领域");
+                viewer.setPos(original);
                 helper.assertTrue(level.noCollision(owner, box), "开镜者应能穿墙");
                 helper.assertFalse(level.noCollision(viewer, box), "其他玩家仍应被看不见的墙挡住");
                 helper.assertFalse(level.noCollision(target, box), "生物仍应被真实墙体挡住");
@@ -321,9 +331,143 @@ public final class RealmAttributeScenarios {
                 owner.attack(target);
                 helper.assertTrue(target.getHealth() < health, "开镜者应能伤害墙后的生物");
                 helper.assertBlockPresent(Blocks.STONE, 5, 3, 8);
+                helper.assertTrue(owner.blockActionRestricted(level, wall, GameType.SURVIVAL), "开镜者不能开始挖掘真实墙体");
+                helper.assertFalse(viewer.blockActionRestricted(level, wall, GameType.SURVIVAL), "旁观者应能开始挖掘真实墙体");
+                helper.assertFalse(level.destroyBlock(wall, false, owner), "开镜者不能破坏真实墙体");
+                helper.assertTrue(level.destroyBlock(wall, false, viewer), "旁观者仍能正常破坏真实墙体");
+                helper.assertTrue(level.isEmptyBlock(wall), "旁观者破坏后，真实墙体应消失");
             } finally {
                 viewer.discard();
             }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "isolation_rules", timeoutTicks = 260)
+    public static void isolationLeavesOtherPlayersBreathingAndTraitRulesUnchanged(GameTestHelper helper) {
+        var owner = player(helper, 4.5);
+        withRealm(helper, AvernusRealmAspects.UMBRAL.getId(), owner,
+                List.of(AvernusRealmTraits.ISOLATION.getId(), AvernusRealmTraits.WEAK_WATER.getId(),
+                        AvernusRealmTraits.ILLUSION.getId(), AvernusRealmTraits.ANNIHILATION.getId()), scene -> {
+            var level = helper.getLevel();
+            var viewer = player(helper, 5.5);
+            try {
+                var surface = viewer.blockPosition().atY(scene.realm().height() - 1);
+                var real = level.getFluidState(surface);
+                helper.assertTrue(real.isEmpty(), "测试列原本没有水");
+                helper.assertTrue(RealmPhysics.fluid(level, owner, surface, real).is(FluidTags.WATER), "开镜者应受到虚拟弱水影响");
+                helper.assertTrue(RealmPhysics.fluid(level, viewer, surface, real).isEmpty(), "旁观者不应触碰虚拟弱水");
+                helper.assertTrue(RealmTraitEffects.forbidsTarget(scene.target(), owner), "幻化仍应保护开镜者");
+                helper.assertFalse(RealmTraitEffects.forbidsTarget(scene.target(), viewer), "幻化不应保护旁观者");
+                helper.assertFalse(RealmTraitEffects.annihilatesDrops(scene.target()), "隔绝不应吞掉其他生物的掉落");
+
+                var water = Blocks.WATER.defaultBlockState();
+                level.setBlockAndUpdate(BlockPos.containing(viewer.getEyePosition()), water);
+                level.setBlockAndUpdate(BlockPos.containing(owner.getEyePosition()), water);
+                viewer.setInvulnerable(false);
+                viewer.setAirSupply(200);
+                viewer.baseTick();
+                owner.baseTick();
+                helper.assertTrue(viewer.isEyeInFluid(FluidTags.WATER), "旁观者的眼部流体必须是真实水");
+                helper.assertTrue(viewer.getAirSupply() < 200, "旁观者在真实水下仍应消耗氧气");
+                helper.assertFalse(owner.isEyeInFluid(FluidTags.WATER), "开镜者的眼部仍按虚拟地形判定");
+            } finally {
+                viewer.discard();
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "veil_interaction", timeoutTicks = 260)
+    public static void veilDoesNotChangeInteraction(GameTestHelper helper) {
+        helper.setBlock(5, 3, 8, Blocks.STONE);
+        var owner = mob(helper, 4.5);
+        withRealm(helper, AvernusRealmAspects.UMBRAL.getId(), owner,
+                List.of(AvernusRealmTraits.VEIL.getId(), AvernusRealmTraits.WEAK_WATER.getId()), scene -> {
+            var level = helper.getLevel();
+            var wall = helper.absolutePos(new BlockPos(5, 3, 8));
+            var viewer = scene.target();
+            var realm = scene.realm();
+            helper.assertTrue(RealmSets.visibleAt(level, owner, wall) == realm, "开镜者应看到虚隐领域");
+            helper.assertTrue(RealmSets.visibleAt(level, viewer, owner, wall) == null, "使用开镜者的视角不能获得观看权限");
+            helper.assertFalse(realm.permitsView(null), "没有观者时不可显示虚隐演出");
+            helper.assertTrue(Boolean.TRUE.equals(owner.getExistingDataOrNull(AvernusAttachments.VEILED_REALM_OWNER))
+                    && !owner.isInvisible(), "只应设置虚隐附件，不应触发原版隐身");
+            helper.assertTrue(level.noCollision(viewer, new AABB(wall).deflate(0.01)), "旁观者仍应受到领域几何影响");
+            var surface = viewer.blockPosition().atY(realm.height() - 1);
+            helper.assertTrue(RealmPhysics.fluid(level, viewer, surface, level.getFluidState(surface)).is(FluidTags.WATER),
+                    "虚隐不能取消旁观者的弱水判定");
+            helper.assertFalse(level.destroyBlock(wall, false, viewer), "虚隐不能取消方块保护");
+            helper.assertTrue(viewer.hasLineOfSight(owner), "虚隐不能修改生物的视线判定");
+
+            viewer.lookAt(EntityAnchorArgument.Anchor.EYES, owner.getEyePosition());
+            var hit = ProjectileUtil.getHitResultOnViewVector(viewer, owner::equals, 3.0);
+            helper.assertTrue(hit instanceof EntityHitResult target && target.getEntity() == owner, "虚隐目标仍应可被射线选中");
+            owner.setInvulnerable(false);
+            float health = owner.getHealth();
+            owner.hurt(level.damageSources().mobAttack(viewer), 8.0F);
+            helper.assertTrue(owner.getHealth() < health, "开镜者仍应能受到伤害");
+        });
+    }
+
+    @GameTest(template = "empty", batch = "veil_isolation", timeoutTicks = 260)
+    public static void veilAndIsolationStackIndependently(GameTestHelper helper) {
+        var owner = mob(helper, 4.5);
+        withRealm(helper, AvernusRealmAspects.UMBRAL.getId(), owner,
+                List.of(AvernusRealmTraits.VEIL.getId(), AvernusRealmTraits.ISOLATION.getId()), scene -> {
+            var level = helper.getLevel();
+            var target = scene.target();
+            var realm = scene.realm();
+            var realms = RealmSets.of(level);
+            var pos = target.blockPosition();
+            long time = level.getGameTime();
+            helper.assertTrue(realm.visibleTo(owner) && !realm.visibleTo(target), "虚隐应独立决定观看权限");
+            helper.assertTrue(realms.ruleAt(owner, pos.getX(), pos.getZ(), time) == realm
+                    && realms.ruleAt(target, pos.getX(), pos.getZ(), time) == null, "隔绝应独立决定玩法规则的主体");
+            helper.assertTrue(RealmManager.requestClose(level, realm), "应开始收境");
+            helper.assertTrue(owner.hasData(AvernusAttachments.VEILED_REALM_OWNER), "收束演出期间仍应隐藏开镜者");
+            RealmManager.emergencyClose(level, realm);
+            helper.assertFalse(owner.hasData(AvernusAttachments.VEILED_REALM_OWNER), "紧急结束必须清除虚隐附件");
+        });
+    }
+
+    @GameTest(template = "empty", batch = "isolation_eye_fluid", timeoutTicks = 260)
+    public static void openingUnderwaterUsesTheRealmAtEyeHeight(GameTestHelper helper) {
+        var owner = player(helper, 4.5);
+        var level = helper.getLevel();
+        var column = owner.blockPosition();
+        for (int dy = -2; dy <= 2; dy++) {
+            level.setBlockAndUpdate(column.above(dy), Blocks.WATER.defaultBlockState());
+        }
+        owner.setInvulnerable(false);
+        owner.setAirSupply(200);
+        owner.baseTick();
+        helper.assertTrue(owner.isEyeInFluid(FluidTags.WATER) && owner.getAirSupply() < 200, "开镜前应在真实水下耗氧");
+
+        withRealm(helper, AvernusRealmAspects.UMBRAL.getId(), owner,
+                List.of(AvernusRealmTraits.ISOLATION.getId(), AvernusRealmTraits.WEAK_WATER.getId()), scene -> {
+            Realm realm = scene.realm();
+            owner.setInvulnerable(false);
+            owner.setPos(owner.getX(), realm.height() + 0.04 - owner.getEyeHeight(), owner.getZ());
+            helper.assertTrue(realm.belowSurface(owner), "脚底必须低于原有碰撞切换线");
+            helper.assertTrue(level.getFluidState(BlockPos.containing(owner.getEyePosition())).is(FluidTags.WATER), "眼部必须仍处在真实水里");
+            owner.setAirSupply(-19);
+            float health = owner.getHealth();
+            owner.baseTick();
+            helper.assertTrue(owner.getEyeInFluidType().isAir(), "头部已经进入领域空气，不应读取真实水");
+            helper.assertTrue(owner.getAirSupply() > -19, "露出头后应恢复氧气");
+            helper.assertTrue(owner.getHealth() == health, "露出头后不得受到溺水伤害");
+
+            BlockPos surface = column.atY(realm.height() - 1);
+            double waterY = surface.getY() + RealmTerrain.WATER_FLUID.getOwnHeight();
+            owner.setPos(owner.getX(), waterY + 0.04 - owner.getEyeHeight(), owner.getZ());
+            owner.setAirSupply(200);
+            owner.baseTick();
+            helper.assertTrue(owner.getEyeInFluidType().isAir() && owner.getAirSupply() > 200, "眼睛刚露出虚拟水面也应能呼吸");
+
+            level.setBlockAndUpdate(surface, Blocks.AIR.defaultBlockState());
+            owner.setPos(owner.getX(), waterY - 0.04 - owner.getEyeHeight(), owner.getZ());
+            owner.setAirSupply(200);
+            owner.baseTick();
+            helper.assertTrue(owner.isEyeInFluid(FluidTags.WATER) && owner.getAirSupply() < 200, "真实水已移除，头部浸入虚拟弱水仍应耗氧");
         });
     }
 

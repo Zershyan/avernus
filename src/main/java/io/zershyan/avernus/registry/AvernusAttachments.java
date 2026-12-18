@@ -5,6 +5,7 @@ import io.zershyan.avernus.registry.attachment.IllusionPermits;
 import io.zershyan.avernus.registry.attachment.RealmAttributes;
 import io.zershyan.avernus.registry.attachment.RealmCooldown;
 import io.zershyan.avernus.registry.attachment.RealmPresence;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -38,6 +39,11 @@ public class AvernusAttachments {
     /** 境相临时属性的来源与清理范围，不存档、不复制给重生实体。 */
     public static final Supplier<AttachmentType<RealmAttributes>> REALM_ATTRIBUTES = REGISTER.register("realm_attributes", () -> AttachmentType
             .builder(() -> RealmAttributes.NONE)
+            .build());
+
+    public static final Supplier<AttachmentType<Boolean>> VEILED_REALM_OWNER = REGISTER.register("veiled_realm_owner", () -> AttachmentType
+            .builder(() -> Boolean.FALSE)
+            .sync(ByteBufCodecs.BOOL)
             .build());
 
     /** 当前开启的领域尚未结算冷却；结算时即清除，不等待收束动画结束。 */

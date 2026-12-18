@@ -19,7 +19,9 @@ def buildNumber = mod_build_number.toInteger() + (isAlphaBuild ? 1 : 0)
 def baseVersion = "${mod_version}-${minecraft_version}"
 version = "${baseVersion}+build.${buildNumber}"
 
-// GameTest 独立源集：只在 gameTestServer 运行，不进入成品 jar
+def veilClientRegression = providers.gradleProperty('veilClientRegression').orElse('false').get().toBoolean()
+
+// GameTest 独立源集：只用于测试运行，不进入成品 jar
 sourceSets {
     gametest {
         compileClasspath += sourceSets.main.output
@@ -80,8 +82,13 @@ neoForge {
         client1 {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-            gameDirectory = project.file('./run/client1')
+            gameDirectory = project.file(veilClientRegression ? './build/client-veil-regression' : './run/client1')
             programArguments.addAll("--username", "player1")
+            if (veilClientRegression) {
+                sourceSet = sourceSets.gametest
+                systemProperty 'avernus.veilRegression', 'true'
+                programArguments.addAll('--width', '854', '--height', '480')
+            }
         }
 
         client2 {
@@ -110,7 +117,8 @@ neoForge {
         }
 
         configureEach { run ->
-            def mod = run.name == 'gameTestServer' ? "${mod_id}_gametest" : mod_id
+            def regression = run.name == 'gameTestServer' || (run.name == 'client1' && veilClientRegression)
+            def mod = regression ? "${mod_id}_gametest" : mod_id
             run.loadedMods.set([neoForge.mods.getByName(mod)])
             run.systemProperty 'forge.logging.markers', 'REGISTRIES'
             run.logLevel = org.slf4j.event.Level.DEBUG

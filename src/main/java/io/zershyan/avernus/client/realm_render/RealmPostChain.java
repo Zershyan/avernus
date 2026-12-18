@@ -146,7 +146,7 @@ final class RealmPostChain {
     }
 
     /** 后处理前后需要原样保留的 GL 状态。 */
-    private record GlSnapshot(boolean depth, boolean depthWrite, boolean blend, int srcRgb, int dstRgb, int srcAlpha, int dstAlpha,
+    record GlSnapshot(boolean depth, boolean depthWrite, boolean blend, int srcRgb, int dstRgb, int srcAlpha, int dstAlpha,
                               int equationRgb, int equationAlpha, int[] viewport, int readFramebuffer, int drawFramebuffer) {
         static GlSnapshot capture() {
             int[] viewport = new int[4];

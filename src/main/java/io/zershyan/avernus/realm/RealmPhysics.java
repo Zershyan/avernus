@@ -50,6 +50,16 @@ public final class RealmPhysics {
         return set.geometryAt(subject, pos.getX(), pos.getZ(), level.getGameTime());
     }
 
+    /** 眼部流体按眼睛所在层查询，不用脚底高度；境面下紧邻的一层也涉及水面高度。 */
+    public static @Nullable Realm eyeFluidRealmAt(Entity subject, BlockPos pos) {
+        Level level = subject.level();
+        long time = level.getGameTime();
+        for (Realm realm : RealmSets.of(level).all()) {
+            if (pos.getY() >= realm.height() - 2 && realm.reaches(subject) && realm.covers(pos.getX(), pos.getZ(), time)) return realm;
+        }
+        return null;
+    }
+
     private static RealmTerrain.Kind kind(Realm realm, BlockState real, BlockPos pos) {
         return RealmTerrain.classify(realm, real, pos.getY());
     }

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 /**
  * 镜子演出编舞：从施放者身上边上抛边绕竖直轴翻转飞出（永恒为升至头顶），慢—快—慢停稳并面对施放者 → 龟裂透光 → 炸开，
  * 整面碎成镜片扇形射出并靠惯性滑行至悬停 → 关闭时与展开镜像倒放（镜片与波纹同时收尽）、裂纹愈合、加速飞回施放者。
- * 纯函数，服务端实体与客户端绘制共用。
  */
 public final class MirrorChoreography {
     private static final float SPIN_DEGREES = 360.0F * 3;

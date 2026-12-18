@@ -8,9 +8,7 @@ import io.zershyan.avernus.registry.AvernusAttachments;
 import io.zershyan.avernus.registry.AvernusRealmTraits;
 import io.zershyan.avernus.registry.AvernusSounds;
 import io.zershyan.avernus.registry.config.ServerConfig;
-import io.zershyan.avernus.registry.entity.MirrorEntity;
 import io.zershyan.avernus.registry.realm_trait.builder.RealmTrait;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -23,9 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +34,6 @@ public final class RealmManager {
     private static final AtomicLong SEQUENCE = new AtomicLong();
     /** 永恒镜子中心高出头顶的距离。 */
     public static final double HEAD_CLEARANCE = 1.8;
-    private static final Map<UUID, MirrorEntity> MIRRORS = new HashMap<>();
 
     private RealmManager() {
     }
@@ -68,12 +63,11 @@ public final class RealmManager {
         }
         Realm realm = create(level, owner, form, resolved.get());
         RealmSets.of(level).put(realm);
-        MIRRORS.put(realm.id(), MirrorEntity.spawn(level, realm));
         owner.removeData(AvernusAttachments.REALM_COOLDOWN);
         owner.setData(AvernusAttachments.OWNS_OPEN_REALM, true);
+        if (realm.veiled()) owner.setData(AvernusAttachments.VEILED_REALM_OWNER, true);
         realm.aspect().onRealmOpened(realm);
         realm.traits().forEach(trait -> trait.onRealmOpened(realm));
-        RealmSync.tick(level, RealmSets.of(level));
         play(level, realm.launchOrigin(), AvernusSounds.MIRROR_THROW.get());
         NeoForge.EVENT_BUS.post(new RealmEvent.Opened(level, realm));
         return RealmResult.OPENED;
@@ -98,7 +92,7 @@ public final class RealmManager {
                 level.getRandom().nextLong(), timeline, eye, yaw, offsetX, offsetZ, motion), resolved);
     }
 
-    public static Vec3 chestOf(Entity entity) {
+    private static Vec3 chestOf(Entity entity) {
         return entity.position().add(0.0, entity.getBbHeight() * 0.7, 0.0);
     }
 
@@ -111,7 +105,6 @@ public final class RealmManager {
         if (!realm.requestClose(level.getGameTime())) return false;
         startCooldown(level, realm);
         if (level.getEntity(realm.ownerId()) instanceof LivingEntity owner) realm.moveAnchor(chestOf(owner), headY(owner), false);
-        RealmSync.tick(level, RealmSets.of(level));
         NeoForge.EVENT_BUS.post(new RealmEvent.Closing(level, realm));
         return true;
     }
@@ -131,10 +124,9 @@ public final class RealmManager {
 
     private static void finish(ServerLevel level, Realm realm, boolean emergency) {
         if (RealmSets.of(level).remove(realm.id()) == null) return;
-        MirrorEntity mirror = MIRRORS.remove(realm.id());
-        if (mirror != null) mirror.discard();
         if (level.getEntity(realm.ownerId()) instanceof LivingEntity owner) {
             owner.removeData(AvernusAttachments.OWNS_OPEN_REALM);
+            if (realm.veiled()) owner.removeData(AvernusAttachments.VEILED_REALM_OWNER);
             if (!emergency) play(level, chestOf(owner), AvernusSounds.MIRROR_RETURN.get());
         }
         RealmNavigation.remove(level, realm);
@@ -142,7 +134,6 @@ public final class RealmManager {
         RealmAttributeEffects.release(level, realm);
         realm.aspect().onRealmClosed(realm);
         realm.traits().forEach(trait -> trait.onRealmClosed(realm));
-        RealmSync.remove(level, realm);
         NeoForge.EVENT_BUS.post(new RealmEvent.Removed(level, realm, emergency));
     }
 
@@ -169,7 +160,6 @@ public final class RealmManager {
                 snap = realm.eternal() && chest.distanceToSqr(realm.motion().chest()) > TELEPORT_DISTANCE_SQR;
                 realm.moveAnchor(chest, headY(owner), snap);
             }
-            ensureMirror(level, realm);
             RealmNavigation.update(level, realm, time, snap);
             RealmTraitEffects.tick(level, realm);
             realm.aspect().tickRealm(realm);
@@ -177,13 +167,6 @@ public final class RealmManager {
         }
         RealmAttributeEffects.tick(level);
         RealmSync.tick(level, set);
-    }
-
-    /** 镜子实体不存档，所在区块卸载后在重新加载时补生成。 */
-    private static void ensureMirror(ServerLevel level, Realm realm) {
-        MirrorEntity mirror = MIRRORS.get(realm.id());
-        if (mirror != null && !mirror.isRemoved()) return;
-        if (level.isLoaded(BlockPos.containing(realm.shatterPoint()))) MIRRORS.put(realm.id(), MirrorEntity.spawn(level, realm));
     }
 
     public static void ownerTeleported(Entity entity) {
@@ -196,7 +179,6 @@ public final class RealmManager {
         if (previous.chest().equals(chest) && previous.headY() == head) return;
         realm.moveAnchor(chest, head, true);
         RealmNavigation.update(level, realm, level.getGameTime(), true);
-        RealmSync.tick(level, RealmSets.of(level));
     }
 
     // endregion
@@ -225,7 +207,6 @@ public final class RealmManager {
 
     public static void shutdown() {
         RealmSets.clearServer();
-        MIRRORS.clear();
         RealmSync.clear();
         RealmNavigation.clear();
         PendingCooldowns.clear();

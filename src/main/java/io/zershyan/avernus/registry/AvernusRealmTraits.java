@@ -22,10 +22,12 @@ public class AvernusRealmTraits {
     public static final DeferredHolder<RealmTrait, RealmTrait> ETERNITY = REGISTER.register("eternity", RealmTrait::new);
     public static final DeferredHolder<RealmTrait, RealmTrait> EQUALITY = REGISTER.register("equality", RealmTrait::new);
     public static final DeferredHolder<RealmTrait, RealmTrait> FREEDOM = REGISTER.register("freedom", RealmTrait::new);
+    public static final DeferredHolder<RealmTrait, RealmTrait> VEIL;
 
     static {
         WEAK_WATER = REGISTER.register("weak_water", () -> new ExclusiveRealmTrait(AvernusRealmTraits.BOUNDLESS));
         BOUNDLESS = REGISTER.register("boundless", () -> new ExclusiveRealmTrait(AvernusRealmTraits.WEAK_WATER));
+        VEIL = REGISTER.register("veil", RealmTrait::new);
     }
 
     public static void doRegister(IEventBus modBus) {

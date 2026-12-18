@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.realm.RealmSets;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -52,6 +54,7 @@ final class RealmColumns {
     private final Map<Long, Range> boundaries = new HashMap<>();
     private final Set<Long> dirty = new HashSet<>();
     private int nextStyle;
+    private long revision;
     private int texture;
     private int textureSize;
     private int minX, minZ, maxX, maxZ;
@@ -64,7 +67,7 @@ final class RealmColumns {
         long time = level.getGameTime();
         List<Candidate> candidates = new ArrayList<>();
         for (Realm realm : RealmSets.of(level).all()) {
-            if (!realm.visibleTo(viewer)) continue;
+            if (!RealmVisibility.visibleToCamera(realm, viewer)) continue;
             Realm.Coverage coverage = realm.coverage(time);
             if (coverage.wave() <= 0.0) continue;
             RealmMeshKey key = RealmMeshKey.of(realm);
@@ -77,6 +80,7 @@ final class RealmColumns {
         int margin = viewDistance + 2;
         Stamp next = new Stamp(sx, sz, viewDistance, candidates);
         if (next.equals(stamp) && dirty.isEmpty()) return;
+        revision++;
         stamp = next;
         minX = (sx - margin) * SIZE;
         minZ = (sz - margin) * SIZE;
@@ -139,13 +143,16 @@ final class RealmColumns {
         int minChunkZ = SectionPos.blockToSectionCoord(Math.max(minZ, (int) Math.floor(Math.max(c.centerZ() - c.radius(), c.sourceZ() - c.wave()))));
         int maxChunkX = SectionPos.blockToSectionCoord(Math.min(maxX - 1, (int) Math.floor(Math.min(c.centerX() + c.radius(), c.sourceX() + c.wave()))));
         int maxChunkZ = SectionPos.blockToSectionCoord(Math.min(maxZ - 1, (int) Math.floor(Math.min(c.centerZ() + c.radius(), c.sourceZ() + c.wave()))));
+        if (minChunkX > maxChunkX || minChunkZ > maxChunkZ) return;
+        var full = new Slice(candidate.style, null);
+        var partial = new Slice(candidate.style, c);
         for (int x = minChunkX; x <= maxChunkX; x++) {
             for (int z = minChunkZ; z <= maxChunkZ; z++) {
                 int relation = c.tile(x * SIZE, z * SIZE, SIZE);
                 if (relation < 0) continue;
                 var slices = tilesByPosition.computeIfAbsent(ChunkPos.asLong(x, z), p -> new ArrayList<>());
                 if (slices.isEmpty() || slices.getLast().partial != null) {
-                    slices.add(new Slice(candidate.style, relation == 1 ? null : c));
+                    slices.add(relation == 1 ? full : partial);
                 }
             }
         }
@@ -223,11 +230,23 @@ final class RealmColumns {
         return ((z & 15) * SIZE + (x & 15)) * STRIDE;
     }
 
+    /** 每次 resolve 都新建数组，发布后不再写入。仅在境外视角需要向区块线程共享。 */
+    Long2ObjectMap<int[]> snapshot() {
+        Long2ObjectMap<int[]> result = new Long2ObjectOpenHashMap<>(tiles.size());
+        tiles.forEach((key, tile) -> result.put(key.longValue(), tile.data));
+        return result;
+    }
+
+    static int cutHeight(int[] data, int x, int z) {
+        int i = index(x, z);
+        if (data[i + 1] == 0) return NO_CUT;
+        return data[i + 3] == 0 ? data[i] - 1 : Integer.MIN_VALUE;
+    }
+
     boolean hides(BlockPos pos) {
         Tile tile = tiles.get(ChunkPos.asLong(pos));
         if (tile == null) return false;
-        int i = index(pos.getX(), pos.getZ());
-        return tile.data[i + 1] != 0 && (tile.data[i + 3] != 0 || pos.getY() >= tile.data[i] - 1);
+        return pos.getY() >= cutHeight(tile.data, pos.getX(), pos.getZ());
     }
 
     @Nullable Range boundary(long chunk) {
@@ -249,6 +268,7 @@ final class RealmColumns {
         boundaries.keySet().forEach(chunk -> { if (!tiles.containsKey(chunk)) action.accept(chunk); });
     }
 
+    long revision() { return revision; }
     boolean active() { return !tiles.isEmpty(); }
     int texture() { return texture; }
     int size() { return textureSize; }
@@ -292,6 +312,7 @@ final class RealmColumns {
     }
 
     void close() {
+        revision++;
         if (texture != 0) GlStateManager._deleteTexture(texture);
         texture = 0;
         nextStyle = 0;

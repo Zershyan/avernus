@@ -41,6 +41,7 @@ public final class RealmMoments {
         double limit = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0 + MARGIN;
         long gameTime = level.getGameTime();
         return RealmSets.of(level).all().stream()
+                .filter(RealmVisibility::permitsView)
                 .map(realm -> moment(realm, viewer, camera, gameTime, partialTick))
                 .filter(moment -> moment.distance <= limit)
                 .sorted(Comparator.comparingDouble(Moment::distance))
@@ -63,7 +64,7 @@ public final class RealmMoments {
         float age = (gameTime - realm.shatterTime() + partialTick) / 20.0F;
         float shatterAge = realm.shatters() && age >= 0.0F ? age : -1.0F;
         double edge = Math.hypot(camera.x - realm.exactCenterX(), camera.z - realm.exactCenterZ()) - realm.radius();
-        return new Moment(realm, RealmVisuals.get(realm.aspect()), realm.visibleTo(viewer), wave, flow, boundary,
+        return new Moment(realm, RealmVisuals.get(realm.aspect()), RealmVisibility.visibleToCamera(realm, viewer), wave, flow, boundary,
                 MirrorAnchors.shatterPoint(realm, partialTick), shatterAge, Math.max(0.0, edge));
     }
 }

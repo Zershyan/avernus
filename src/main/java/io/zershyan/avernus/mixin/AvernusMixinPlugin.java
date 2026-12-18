@@ -24,6 +24,8 @@ public class AvernusMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.contains(".example.mixin.")) return false;
         List<String> modIds = LoadingModList.get().getMods().stream().map(ModInfo::getModId).toList();
         String relativeName = mixinClassName.substring(getClass().getPackageName().length() + 1);
+        // Sodium 重写了区块绘制和脏标记，原版注入点已不存在。
+        if (relativeName.equals("avernus.client.MixinVanillaTerrain") && modIds.contains("sodium")) return false;
         String packageName = relativeName.substring(0, relativeName.lastIndexOf('.'));
         for (String segment : packageName.split("\\.")) {
             if ("client".equals(segment) || "server".equals(segment) || "common".equals(segment)) return true;
