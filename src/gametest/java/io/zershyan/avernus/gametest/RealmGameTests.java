@@ -3,7 +3,9 @@ package io.zershyan.avernus.gametest;
 import io.zershyan.avernus.Avernus;
 import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.realm.RealmManager;
+import io.zershyan.avernus.realm.RealmPresenceTracker;
 import io.zershyan.avernus.realm.RealmSets;
+import io.zershyan.avernus.registry.AvernusAttachments;
 import io.zershyan.avernus.registry.AvernusRealmAspects;
 import io.zershyan.avernus.registry.AvernusRealmTraits;
 import io.zershyan.avernus.api.realm.MirrorForm;
@@ -260,6 +262,31 @@ public final class RealmGameTests {
                 }).thenSucceed();
     }
 
+    @GameTest(template = TEMPLATE, batch = "avernus_fall_support", timeoutTicks = TIMEOUT)
+    public static void onlyAirborneEntryGrantsFallGuard(GameTestHelper helper) {
+        floor(helper);
+        Realm realm = open(helper);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertCovered(helper, realm, 6, 8, 8, 8))
+                .thenExecute(() -> {
+                    try {
+                        var falling = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(6.5, H + 3, 8.5));
+                        float health = falling.getHealth();
+                        RealmPresenceTracker.tick(falling);
+                        falling.fallDistance = 8.0F;
+                        falling.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0, -4, 0));
+                        helper.assertTrue(falling.onGround() && falling.getHealth() == health, "空中入境后首次落地应免伤");
+
+                        var grounded = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(8.5, H, 8.5));
+                        grounded.setOnGround(true);
+                        RealmPresenceTracker.tick(grounded);
+                        helper.assertFalse(RealmPresenceTracker.consumeFallGuard(grounded), "脚下有支撑时不应获得免伤");
+                    } finally {
+                        close(helper, realm);
+                    }
+                }).thenSucceed();
+    }
+
     @GameTest(template = TEMPLATE, batch = "avernus_rebirth_opening", timeoutTicks = TIMEOUT)
     public static void rebirthWaitsUntilCovered(GameTestHelper helper) {
         floor(helper);
@@ -311,17 +338,48 @@ public final class RealmGameTests {
         try {
             var boat = helper.spawn(EntityType.BOAT, new Vec3(8.9, H, 8.8));
             var feet = boat.position();
-            io.zershyan.avernus.realm.RealmPresenceTracker.tick(boat);
+            RealmPresenceTracker.tick(boat);
             realm.moveAnchor(original.add(-2.5, 0, 0), original.y + 2, false);
             helper.assertTrue(realm.covers(boat.getBlockX(), boat.getBlockZ(), now), "车辆中心仍在同一个领域");
             helper.assertFalse(realm.covers(helper.absolutePos(new BlockPos(9, H, 8)).getX(), boat.getBlockZ(), now), "旁边墙列应已恢复");
-            io.zershyan.avernus.realm.RealmPresenceTracker.tick(boat);
+            RealmPresenceTracker.tick(boat);
             helper.assertTrue(Math.abs(boat.getY() - (feet.y + 2.1)) < 1.0E-5 && boat.getX() == feet.x && boat.getZ() == feet.z,
                     "车辆只沿 Y 轴恢复到能支撑完整碰撞箱的位置，并略微抬高防止再次卡入");
         } finally {
             realms.remove(realm.id());
         }
         helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "avernus_vehicle_tick", timeoutTicks = TIMEOUT)
+    public static void vehiclesAutomaticallyRecoverAfterRealmCloses(GameTestHelper helper) {
+        floor(helper);
+        fill(helper, Blocks.STONE, 5, H, 7, 9, H + 1, 9);
+        Realm realm = open(helper);
+        List<Entity> vehicles = new ArrayList<>();
+        double recoveredY = helper.absoluteVec(new Vec3(0, H + 2, 0)).y;
+        helper.startSequence()
+                .thenWaitUntil(() -> assertCovered(helper, realm, 5, 7, 9, 9))
+                .thenExecute(() -> {
+                    vehicles.add(helper.spawn(EntityType.BOAT, new Vec3(6.5, H, 8.5)));
+                    vehicles.add(helper.spawn(EntityType.MINECART, new Vec3(8.5, H, 8.5)));
+                    vehicles.forEach(vehicle -> vehicle.setNoGravity(true));
+                })
+                .thenIdle(8)
+                .thenExecute(() -> {
+                    for (Entity vehicle : vehicles) {
+                        helper.assertTrue(vehicle.hasData(AvernusAttachments.PENDING_RECOVERY),
+                                "自然 tick 应记录脱困标记：" + vehicle.getType());
+                    }
+                    close(helper, realm);
+                })
+                .thenWaitUntil(() -> {
+                    for (Entity vehicle : vehicles) {
+                        helper.assertFalse(vehicle.hasData(AvernusAttachments.PENDING_RECOVERY),
+                                "脱困后应清除标记：" + vehicle.getType());
+                        helper.assertTrue(vehicle.getY() >= recoveredY, "关闭领域后应恢复到真实地面：" + vehicle.getType());
+                    }
+                }).thenSucceed();
     }
 
     @GameTest(template = TEMPLATE, batch = "avernus_illusion", timeoutTicks = TIMEOUT)
