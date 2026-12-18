@@ -38,12 +38,13 @@ public final class RealmTraitEffects {
     private RealmTraitEffects() {
     }
 
-    /** 实体所在列生效、且带有该境印的领域。 */
-    private static @Nullable Realm effectWith(Entity entity, RealmTrait trait) {
-        if (!(entity.level() instanceof ServerLevel level)) return null;
-        RealmSet set = RealmSets.of(level);
-        if (set.isEmpty()) return null;
-        Realm realm = set.effectAt(entity.getBlockX(), entity.getBlockZ(), level.getGameTime());
+    private static @Nullable Realm effectWith(Entity subject, RealmTrait trait) {
+        return effectWith(subject, subject, trait);
+    }
+
+    private static @Nullable Realm effectWith(Entity location, Entity subject, RealmTrait trait) {
+        if (!(location.level() instanceof ServerLevel level)) return null;
+        Realm realm = RealmSets.of(level).ruleAt(subject, location.getBlockX(), location.getBlockZ(), level.getGameTime());
         return realm != null && realm.hasTrait(trait) ? realm : null;
     }
 
@@ -144,8 +145,9 @@ public final class RealmTraitEffects {
     /** 敌对生物与玩家处于同一幻化领域时返回该领域。 */
     private static @Nullable Realm sharedIllusion(Mob mob, Player player) {
         if (!(mob instanceof Enemy)) return null;
-        Realm realm = effectWith(mob, AvernusRealmTraits.ILLUSION.get());
-        return realm != null && realm == effectWith(player, AvernusRealmTraits.ILLUSION.get()) ? realm : null;
+        RealmTrait trait = AvernusRealmTraits.ILLUSION.get();
+        Realm realm = effectWith(player, trait);
+        return realm != null && realm == effectWith(mob, player, trait) ? realm : null;
     }
 
     private static boolean permitted(Mob mob, Realm realm, Player player) {

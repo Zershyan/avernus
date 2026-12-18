@@ -2,13 +2,16 @@ package io.zershyan.avernus.handler.client;
 
 import io.zershyan.avernus.client.mirror.MirrorAnchors;
 import io.zershyan.avernus.client.particle.RealmParticles;
+import io.zershyan.avernus.client.realm_render.MirrorPass;
 import io.zershyan.avernus.client.realm_render.RealmEnvironment;
 import io.zershyan.avernus.client.realm_render.RealmImpact;
 import io.zershyan.avernus.client.realm_render.RealmRenderState;
+import io.zershyan.avernus.client.realm_render.RealmVisibility;
 import io.zershyan.avernus.client.sound.RealmSounds;
 import io.zershyan.avernus.realm.RealmSets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
@@ -20,6 +23,8 @@ import net.minecraftforge.event.level.ChunkEvent;
 
 /** 客户端领域渲染的游戏事件：网格重建、附加几何、镜子演出、粒子、领域音效、环境后处理与退出清理。 */
 public final class RealmRenderHandler {
+    private static final MirrorPass MIRRORS = new MirrorPass();
+
     private RealmRenderHandler() {
     }
 
@@ -37,13 +42,18 @@ public final class RealmRenderHandler {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) RealmRenderState.renderWeakWaterAbyss(event);
     }
 
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onMirrors(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) MIRRORS.render(event);
+    }
+
     @SubscribeEvent
     public static void onBlockHighlight(RenderHighlightEvent.Block event) {
         var pos = event.getTarget().getBlockPos();
         if (!RealmRenderState.hides(pos)) return;
         var viewer = event.getCamera().getEntity();
         if (viewer == null) return;
-        var realm = RealmSets.visibleAt(viewer.level(), viewer, pos);
+        var realm = RealmVisibility.visibleAt(viewer.level(), viewer, pos);
         if (realm != null && !realm.reaches(viewer)) event.setCanceled(true);
     }
 
@@ -90,6 +100,7 @@ public final class RealmRenderHandler {
         RealmSets.clearClient();
         RealmRenderState.reset();
         RealmEnvironment.close();
+        MIRRORS.close();
         MirrorAnchors.reset();
         RealmParticles.reset();
         RealmSounds.reset();

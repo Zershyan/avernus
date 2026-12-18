@@ -1,28 +1,31 @@
 package io.zershyan.avernus.client.mirror;
 
+import com.google.common.collect.ImmutableMap;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.mojang.math.Axis;
-import io.zershyan.avernus.client.realm_render.RealmVisualProfile;
 import io.zershyan.avernus.client.realm_render.RealmVisuals;
 import io.zershyan.avernus.realm.MirrorChoreography;
 import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.registry.AvernusShaders;
-import io.zershyan.avernus.registry.config.ClientConfig;
 import io.zershyan.avernus.registry.config.RealmFxQuality;
-import io.zershyan.avernus.registry.entity.MirrorEntity;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.NotNull;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -34,7 +37,13 @@ import java.util.List;
  * 按领域编舞插值绘制镜子：完整时是由贴图轮廓挤出的立体镜子；碎裂时整面镜子（含镜框）裂成带薄厚度的镜片，以下边框中点为扇轴向外散开，
  * 离下边框越远飞得越远，底部镜片只稍微挪动。
  */
-public class MirrorEntityRenderer extends EntityRenderer<MirrorEntity> {
+public record MirrorRenderer(Matrix4f view, Matrix4f projection, Vec3 camera, float partialTick, RealmFxQuality quality) {
+    // 独立于实体格式，避免光影管线扩写顶点或重解释附加坐标。
+    public static final VertexFormat FORMAT = new VertexFormat(ImmutableMap.<String, VertexFormatElement>builder()
+            .put("Position", DefaultVertexFormat.ELEMENT_POSITION).put("UV0", DefaultVertexFormat.ELEMENT_UV0)
+            .put("Color", DefaultVertexFormat.ELEMENT_COLOR).put("MirrorState", DefaultVertexFormat.ELEMENT_UV1)
+            .put("Barycentric", DefaultVertexFormat.ELEMENT_UV2).put("Normal", DefaultVertexFormat.ELEMENT_NORMAL)
+            .put("Padding", DefaultVertexFormat.ELEMENT_PADDING).build());
     static final float SIZE = 1.5F;
     private static final float HALF = SIZE / 2;
     /** 受力点偏离镜面中心的最大范围（格）。 */
@@ -46,8 +55,8 @@ public class MirrorEntityRenderer extends EntityRenderer<MirrorEntity> {
     private static final float RING_MAX = 0.6F;
     /** UV1.y 的标志位，与镜子着色器一致。 */
     private static final int GHOST = 256, HIDE_Y = 512, HIDE_Z = 1024;
-    /** 镜面四角，逆时针。 */
     private static final Vector3f FRONT = new Vector3f(0.0F, 0.0F, 1.0F), BACK = new Vector3f(0.0F, 0.0F, -1.0F);
+    /** 镜面四角，逆时针。 */
     private static final Vector2f[] CORNERS = {
             new Vector2f(-HALF, -HALF), new Vector2f(HALF, -HALF), new Vector2f(HALF, HALF), new Vector2f(-HALF, HALF)};
     private static final float RANGE_MIN = 1.8F;
@@ -69,45 +78,59 @@ public class MirrorEntityRenderer extends EntityRenderer<MirrorEntity> {
     private static final float TREMBLE = 0.05F;
     private static final MirrorChoreography.Pose ITEM_POSE = new MirrorChoreography.Pose(Vec3.ZERO, 0.0F, -1.0F, 0.0F);
 
-    public MirrorEntityRenderer(EntityRendererProvider.Context context) {
-        super(context);
-        shadowRadius = 0.0F;
-    }
-
-    @Override
-    public void render(@NotNull MirrorEntity entity, float entityYaw, float partialTick, @NotNull PoseStack poseStack,
-                       @NotNull MultiBufferSource buffers, int packedLight) {
-        Realm realm = entity.realm();
-        if (realm == null || !(entity.level() instanceof ClientLevel level)) return;
+    public void render(ClientLevel level, Realm realm) {
         float t = (float) (level.getGameTime() - realm.startTime()) + partialTick;
         Vec3 home = MirrorAnchors.home(level, realm, partialTick);
         Vec3 target = MirrorAnchors.shatterPoint(realm, partialTick);
-        MirrorChoreography.Pose pose = MirrorChoreography.at(realm, home, target, t);
+        var pose = MirrorChoreography.at(realm, home, target, t);
         if (pose == null) return;
-        Vec3 origin = entity.getPosition(partialTick);
-        ResourceLocation texture = getTextureLocation(entity);
-        RealmFxQuality quality = ClientConfig.quality();
-        if (quality == RealmFxQuality.OFF || AvernusShaders.Effect.MIRROR.get() == null) {
-            draw(buffers.getBuffer(RenderType.entityTranslucent(texture)), poseStack, texture, realm.seed(), pose, origin, t,
-                    new Plain(LightTexture.FULL_BRIGHT));
-            return;
-        }
-        int glow = RealmVisuals.get(realm.aspect()).glowColor();
-        boolean detailed = quality.atLeast(RealmFxQuality.MEDIUM);
-        draw(buffers.getBuffer(MirrorRenderTypes.body(texture)), poseStack, texture, realm.seed(), pose, origin, t,
-                new Style(glow, 255, pose.crack(), detailed && !pose.whole(), false));
-        if (quality.mirrorGhosts == 0 || AvernusShaders.Effect.MIRROR_GHOST.get() == null) return;
-        VertexConsumer ghosts = buffers.getBuffer(MirrorRenderTypes.ghost(texture));
+        var visual = RealmVisuals.get(realm.aspect());
+        ResourceLocation texture = visual.mirrorTexture();
+        var poses = new PoseStack();
+        var effect = quality == RealmFxQuality.OFF ? null : AvernusShaders.Effect.MIRROR.get();
+        var body = effect != null ? effect : GameRenderer.getPositionTexShader();
+        if (body == null) return;
+        int glow = visual.glowColor();
+        boolean outline = quality.atLeast(RealmFxQuality.MEDIUM) && !pose.whole();
+        var buffer = Tesselator.getInstance().getBuilder();
+        buffer.begin(VertexFormat.Mode.QUADS, body.getVertexFormat());
+        draw(buffer, poses, texture, realm.seed(), pose, camera, t,
+                effect == null ? TEXTURE : new Style(glow, 255, pose.crack(), outline, false));
+        submit(buffer, body, texture, false);
+
+        var trail = AvernusShaders.Effect.MIRROR_GHOST.get();
+        if (effect == null || trail == null || quality.mirrorGhosts == 0) return;
+        buffer.begin(VertexFormat.Mode.QUADS, FORMAT);
         for (int k = 1; k <= quality.mirrorGhosts; k++) {
-            MirrorChoreography.Pose ghost = MirrorChoreography.at(realm, home, target, t - k * GHOST_LAG);
-            // 悬停冻结时姿态不变，不画残影
+            float time = t - k * GHOST_LAG;
+            var ghost = MirrorChoreography.at(realm, home, target, time);
             if (ghost == null || ghost.equals(pose)) break;
             int alpha = (int) (127.5F * (1.0F - k / (quality.mirrorGhosts + 1.0F)));
-            draw(ghosts, poseStack, texture, realm.seed(), ghost, origin, t - k * GHOST_LAG, new Style(glow, alpha, 0.0F, !ghost.whole(), true));
+            draw(buffer, poses, texture, realm.seed(), ghost, camera, time, new Style(glow, alpha, 0.0F, !ghost.whole(), true));
+        }
+        submit(buffer, trail, texture, true);
+    }
+
+    private void submit(BufferBuilder buffer, ShaderInstance shader, ResourceLocation texture, boolean ghost) {
+        var mesh = buffer.endOrDiscardIfEmpty();
+        if (mesh == null) return;
+        RenderSystem.depthMask(!ghost);
+        shader.setSampler("Sampler0", Minecraft.getInstance().getTextureManager().getTexture(texture).getId());
+        shader.safeGetUniform("ModelViewMat").set(view);
+        shader.safeGetUniform("ProjMat").set(projection);
+        shader.safeGetUniform("ColorModulator").set(1.0F, 1.0F, 1.0F, 1.0F);
+        shader.safeGetUniform("GameTime").set(RenderSystem.getShaderGameTime());
+        RenderSystem.setupShaderLights(shader);
+        try {
+            shader.apply();
+            BufferUploader.draw(mesh);
+        } finally {
+            shader.clear();
         }
     }
 
-    /** 按实体顶点格式写入颜色、贴图及两组附加坐标。 */
+    private static final Paint TEXTURE = (consumer, u, v, hidden, baryX, baryY) -> consumer.uv(u, v);
+
     private interface Paint {
         void apply(VertexConsumer consumer, float u, float v, int hidden, int baryX, int baryY);
     }
@@ -120,18 +143,18 @@ public class MirrorEntityRenderer extends EntityRenderer<MirrorEntity> {
         }
     }
 
-    /** 镜子着色器格式：颜色为境相辉光，UV1 为（裂纹量，描边量 | 残影与隐藏边标志位），UV2 为三角形重心坐标。 */
+    /** 镜面辉光、裂纹与隐藏边标志、镜片重心坐标。 */
     private record Style(int glow, int alpha, float crack, boolean outline, boolean ghost) implements Paint {
         @Override
         public void apply(VertexConsumer consumer, float u, float v, int hidden, int baryX, int baryY) {
-            consumer.color(glow >> 16 & 255, glow >> 8 & 255, glow & 255, alpha).uv(u, v)
+            consumer.uv(u, v).color(glow >> 16 & 255, glow >> 8 & 255, glow & 255, alpha)
                     .overlayCoords((int) (crack * 255.0F), (outline ? 255 : 0) + (ghost ? GHOST : 0) + hidden)
                     .uv2(baryX, baryY);
         }
     }
 
     /** 物品形态：与飞出时同一面完整立体镜子，以 {@link #SIZE} 缩放进一格方块并居中。 */
-    public static void drawItem(VertexConsumer consumer, PoseStack poseStack, ResourceLocation texture, int light) {
+    static void drawItem(VertexConsumer consumer, PoseStack poseStack, ResourceLocation texture, int light) {
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
         poseStack.scale(1.0F / SIZE, 1.0F / SIZE, 1.0F / SIZE);
@@ -264,12 +287,7 @@ public class MirrorEntityRenderer extends EntityRenderer<MirrorEntity> {
                                Paint paint, int hidden, int baryX, int baryY) {
         consumer.vertex(pose.pose(), x, y, z);
         paint.apply(consumer, u, v, hidden, baryX, baryY);
-        consumer.normal(pose.normal(), normal.x, normal.y, normal.z).endVertex();
-    }
-
-    @Override
-    public @NotNull ResourceLocation getTextureLocation(@NotNull MirrorEntity entity) {
-        Realm realm = entity.realm();
-        return (realm == null ? RealmVisualProfile.FALLBACK : RealmVisuals.get(realm.aspect())).mirrorTexture();
+        if (paint != TEXTURE) consumer.normal(pose.normal(), normal.x, normal.y, normal.z);
+        consumer.endVertex();
     }
 }

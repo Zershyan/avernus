@@ -2,7 +2,6 @@ package io.zershyan.avernus.client.realm_render;
 
 import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.realm.RealmSets;
-import io.zershyan.avernus.registry.entity.MirrorEntity;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -30,7 +29,7 @@ public final class RealmEnclosure {
         Vec3 pos = camera.getPosition();
         long time = level.getGameTime();
         for (Realm realm : RealmSets.of(level).all()) {
-            if (!realm.visibleTo(camera.getEntity()) || pos.y < realm.height() - 1) continue;
+            if (!RealmVisibility.visibleToCamera(realm, camera.getEntity()) || pos.y < realm.height() - 1) continue;
             double radius = realm.waveRadius(time);
             if (radius > 0.0 && inside(pos.x - realm.exactCenterX(), pos.z - realm.exactCenterZ(), realm.radius())
                     && inside(pos.x - realm.sourceX(), pos.z - realm.sourceZ(), radius)) {
@@ -57,9 +56,8 @@ public final class RealmEnclosure {
         return origin.getY() + 16 > realm.height() - 2 && overlaps(realm, origin.getX(), origin.getZ(), origin.getX() + 16, origin.getZ() + 16);
     }
 
-    /** 实体所在列被覆盖才绘制；领域的镜子不受限制。 */
     public static boolean keeps(Entity entity) {
-        return entity instanceof MirrorEntity || keeps(Math.floor(entity.getX()) + 0.5, Math.floor(entity.getZ()) + 0.5);
+        return keeps(Math.floor(entity.getX()) + 0.5, Math.floor(entity.getZ()) + 0.5);
     }
 
     public static boolean keeps(BlockPos pos) {

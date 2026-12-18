@@ -1,10 +1,10 @@
 {
   "attributes": [
     "Position",
-    "Color",
     "UV0",
-    "UV1",
-    "UV2",
+    "Color",
+    "MirrorState",
+    "Barycentric",
     "Normal"
   ],
   "blend": {
@@ -93,41 +93,6 @@
       "values": [
         0,
         0,
-        0
-      ]
-    },
-    {
-      "type": "float",
-      "count": 1,
-      "name": "FogStart",
-      "values": [
-        0
-      ]
-    },
-    {
-      "type": "float",
-      "count": 1,
-      "name": "FogEnd",
-      "values": [
-        1
-      ]
-    },
-    {
-      "type": "float",
-      "count": 4,
-      "name": "FogColor",
-      "values": [
-        0,
-        0,
-        0,
-        0
-      ]
-    },
-    {
-      "type": "int",
-      "count": 1,
-      "name": "FogShape",
-      "values": [
         0
       ]
     },

@@ -1,17 +1,12 @@
 #version 150
 
-#moj_import <fog.glsl>
 #moj_import <avernus:realm_noise.glsl>
 
 uniform sampler2D Sampler0;
 
 uniform vec4 ColorModulator;
-uniform float FogStart;
-uniform float FogEnd;
-uniform vec4 FogColor;
 uniform float GameTime;
 
-in float vertexDistance;
 in vec3 viewPos;
 in float shade;
 in vec4 glow;
@@ -73,5 +68,5 @@ void main() {
 
     vec3 rgb = mix(color.rgb * shade, glow.rgb, burst * 0.7) + glow.rgb * (fresnel * 0.3 + sheen * 0.3 + edge * 0.9 + bleed * 1.2);
     rgb = mix(rgb, crackColor, cracks);
-    fragColor = linear_fog(vec4(rgb, color.a * glow.a) * ColorModulator, vertexDistance, FogStart, FogEnd, FogColor);
+    fragColor = vec4(rgb, color.a * glow.a) * ColorModulator;
 }

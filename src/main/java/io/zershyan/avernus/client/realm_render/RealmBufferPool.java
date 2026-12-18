@@ -5,32 +5,31 @@ import io.zershyan.avernus.util.mixin.avernus.client.IMixinBufferBuilder;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.Objects;
 
-/**
- * 领域网格构建用的 BufferBuilder 复用池。1.20.1 的 BufferBuilder 离堆缓冲由 MemoryTracker 分配且不随对象回收，
- * 每次新建再以 2MB 台阶扩容会反复压 jemalloc；用完归还复用，只有过大或未收尾的才真正释放。
- */
+/** 复用 Forge 境面网格的离堆缓冲；无法归还时用原分配器释放。 */
 final class RealmBufferPool {
-    private static final int MAX_POOLED = 16;
-    private static final int MAX_RETAINED_BYTES = 8 * 1024 * 1024;
-    private static final ConcurrentLinkedQueue<BufferBuilder> POOL = new ConcurrentLinkedQueue<>();
+    private static final RealmBufferCache<BufferBuilder> POOL = new RealmBufferCache<>(builder ->
+            Objects.requireNonNull(((IMixinBufferBuilder) builder).avernus$buffer()).capacity());
 
     private RealmBufferPool() {
     }
 
     static BufferBuilder acquire() {
-        BufferBuilder pooled = POOL.poll();
+        BufferBuilder pooled = POOL.take();
         return pooled != null ? pooled : new BufferBuilder(4096);
     }
 
     static void release(BufferBuilder builder) {
-        ByteBuffer buffer = ((IMixinBufferBuilder) builder).avernus$buffer();
-        if (builder.building() || buffer.capacity() > MAX_RETAINED_BYTES || POOL.size() >= MAX_POOLED) {
-            MemoryUtil.memFree(buffer);
-            return;
+        IMixinBufferBuilder access = (IMixinBufferBuilder) builder;
+        ByteBuffer buffer = access.avernus$buffer();
+        if (buffer == null) return;
+        if (!builder.building()) {
+            builder.discard();
+            if (POOL.offer(builder)) return;
         }
-        builder.discard();
-        POOL.offer(builder);
+        // 先解除引用，避免 ModernFix 的终结器再次释放同一地址。
+        access.avernus$setBuffer(null);
+        MemoryUtil.getAllocator(false).free(MemoryUtil.memAddress0(buffer));
     }
 }

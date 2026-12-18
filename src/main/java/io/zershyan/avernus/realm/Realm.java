@@ -84,6 +84,7 @@ public final class Realm implements RealmView {
     private final double sourceOffsetZ;
     private final boolean eternal;
     private final boolean isolated;
+    private final boolean veiled;
     private final double maxWaveRadius;
 
     private volatile Motion motion;
@@ -108,6 +109,7 @@ public final class Realm implements RealmView {
         this.motion = state.motion;
         this.eternal = resolved.traits().contains(AvernusRealmTraits.ETERNITY.get());
         this.isolated = resolved.traits().contains(AvernusRealmTraits.ISOLATION.get());
+        this.veiled = resolved.traits().contains(AvernusRealmTraits.VEIL.get());
         this.maxWaveRadius = radius + Math.hypot(sourceOffsetX, sourceOffsetZ) + 1.0;
     }
 
@@ -210,13 +212,21 @@ public final class Realm implements RealmView {
         }
     }
 
-    /** 隔绝不隐藏领域，只有境面以下的观察者仍看见真实世界。 */
+    /** 虚隐只限制观者；镜子和开收境演出不检查镜头高度。 */
+    public boolean permitsView(@Nullable Entity observer) {
+        return !veiled || observer != null && ownerId.equals(observer.getUUID());
+    }
+
     public boolean visibleTo(@Nullable Entity viewer) {
-        return viewer == null || !belowSurface(viewer);
+        return visibleTo(viewer, viewer);
+    }
+
+    public boolean visibleTo(@Nullable Entity observer, @Nullable Entity camera) {
+        return permitsView(observer) && (camera == null || !belowSurface(camera) || !reaches(camera));
     }
 
     public boolean geometryAppliesTo(@Nullable Entity subject) {
-        return visibleTo(subject) && reaches(subject);
+        return reaches(subject) && (subject == null || !belowSurface(subject));
     }
 
     /** 脚底低于境面层中线即视为在境面以下。 */
@@ -403,6 +413,10 @@ public final class Realm implements RealmView {
 
     public boolean isolated() {
         return isolated;
+    }
+
+    public boolean veiled() {
+        return veiled;
     }
 
     public int teleportSeq() {

@@ -18,6 +18,6 @@ public abstract class MixinLevel {
     private void avernus$protectBeforeDrops(BlockPos pos, boolean drop, @Nullable Entity source, int limit,
                                              CallbackInfoReturnable<Boolean> result) {
         if ((Object) this instanceof ServerLevel level && !level.restoringBlockSnapshots
-                && RealmProtection.isProtected(level, pos)) result.setReturnValue(false);
+                && RealmProtection.isProtected(level, source, pos)) result.setReturnValue(false);
     }
 }

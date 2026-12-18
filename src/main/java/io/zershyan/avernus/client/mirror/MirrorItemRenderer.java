@@ -30,6 +30,6 @@ public final class MirrorItemRenderer extends BlockEntityWithoutLevelRenderer {
                              @NotNull MultiBufferSource buffers, int light, int overlay) {
         if (!(stack.getItem() instanceof MirrorItem mirror)) return;
         ResourceLocation texture = RealmVisuals.get(mirror.aspect()).mirrorTexture();
-        MirrorEntityRenderer.drawItem(buffers.getBuffer(RenderType.entityCutout(texture)), poseStack, texture, light);
+        MirrorRenderer.drawItem(buffers.getBuffer(RenderType.entityCutout(texture)), poseStack, texture, light);
     }
 }

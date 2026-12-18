@@ -3,7 +3,6 @@ package io.zershyan.avernus;
 import io.zershyan.avernus.compat.AvernusCompatFactory;
 import io.zershyan.avernus.registry.AvernusAttachments;
 import io.zershyan.avernus.registry.AvernusConfigs;
-import io.zershyan.avernus.registry.AvernusEntities;
 import io.zershyan.avernus.registry.AvernusEvents;
 import io.zershyan.avernus.registry.AvernusItems;
 import io.zershyan.avernus.registry.AvernusPackets;
@@ -39,7 +38,6 @@ public class Avernus {
         AvernusItems.doRegister(modBus);
         AvernusSounds.doRegister(modBus);
         AvernusRecipes.doRegister(modBus);
-        AvernusEntities.doRegister(modBus);
         AvernusParticles.doRegister(modBus);
         AvernusRegistries.doRegister(modBus);
         AvernusAttachments.doRegister(modBus);

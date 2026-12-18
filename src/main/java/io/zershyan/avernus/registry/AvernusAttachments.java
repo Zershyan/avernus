@@ -52,6 +52,11 @@ public class AvernusAttachments {
             .sync(ByteBufCodecs.DOUBLE)
             .build());
 
+    public static final RegistryObject<AttachmentType<Boolean>> VEILED_REALM_OWNER = register("veiled_realm_owner", () -> AttachmentType
+            .builder(() -> Boolean.FALSE)
+            .sync(ByteBufCodecs.BOOL)
+            .build());
+
     /** 当前开启的领域尚未结算冷却；结算时即清除，不等待收束动画结束。 */
     public static final RegistryObject<AttachmentType<Boolean>> OWNS_OPEN_REALM = register("owns_open_realm", () -> AttachmentType
             .builder(() -> Boolean.FALSE)

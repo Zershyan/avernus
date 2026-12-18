@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import io.zershyan.avernus.Avernus;
 import io.zershyan.avernus.api.realm.MirrorForm;
 import io.zershyan.avernus.api.realm.RealmResult;
+import io.zershyan.avernus.client.mirror.MirrorRenderer;
 import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.realm.RealmAttributeEffects;
 import io.zershyan.avernus.realm.RealmManager;
@@ -18,6 +19,7 @@ import io.zershyan.avernus.registry.AvernusRealmTraits;
 import io.zershyan.avernus.registry.AvernusShaders;
 import io.zershyan.avernus.registry.config.ClientConfig;
 import io.zershyan.avernus.registry.config.RealmFxQuality;
+import io.zershyan.avernus.util.mixin.avernus.client.IMixinBufferBuilder;
 import io.zershyan.avernus.util.mixin.avernus.client.IMixinRenderRegionCache;
 import net.minecraft.CrashReport;
 import net.minecraft.client.Minecraft;
@@ -66,7 +68,9 @@ import static org.lwjgl.opengl.GL11.*;
 /** 独立客户端回归：真实开境、虚拟网格、重叠境相、永恒移动、境边光幕及收境清理。 */
 @Mod.EventBusSubscriber(modid = Avernus.MODID, value = Dist.CLIENT)
 public final class ClientMigrationScenarios {
-    private enum Stage { START, WATER, MOVED, OVERLAP, ISOLATION_OPEN, ISOLATION, CLOSED, BOUNDARY_OPEN, BOUNDARY_OUTSIDE, DONE }
+    private enum Stage { START, WATER, MOVED, OVERLAP, ISOLATION_OPEN, ISOLATION, ISOLATION_BELOW, VEIL, CLOSED, BOUNDARY_OPEN, BOUNDARY_OUTSIDE, DONE }
+
+    private static final ClientVeilScenario VEIL = new ClientVeilScenario();
 
     private static final BlockPos EMPTY_SECTION = new BlockPos(0, 48, 16);
     private static final long TEST_SECTION = SectionPos.asLong(EMPTY_SECTION);
@@ -109,9 +113,11 @@ public final class ClientMigrationScenarios {
         Realm own = realms.all().stream().filter(realm -> realm.ownerId().equals(mc.player.getUUID())).findFirst().orElse(null);
         switch (stage) {
             case START -> {
+                verifyBufferDisposal();
                 for (var effect : AvernusShaders.Effect.values()) require(effect.get() != null, "着色器未加载：" + effect);
                 verifyAttributes(AvernusShaders.realmChunk(RenderType.solid()), DefaultVertexFormat.BLOCK);
-                verifyAttributes(AvernusShaders.Effect.MIRROR.get(), DefaultVertexFormat.NEW_ENTITY);
+                verifyAttributes(AvernusShaders.Effect.MIRROR.get(), MirrorRenderer.FORMAT);
+                verifyAttributes(AvernusShaders.Effect.MIRROR_GHOST.get(), MirrorRenderer.FORMAT);
                 var field = RealmRenderState.class.getDeclaredField("MESHES");
                 field.setAccessible(true);
                 meshes = (RealmSectionMeshes) field.get(null);
@@ -145,15 +151,22 @@ public final class ClientMigrationScenarios {
             case MOVED -> {
                 if (own == null || own.teleportSeq() == 0 || own.exactCenterX() < 14.0 || ticks < 20) return;
                 capture(mc, "eternity-moved");
-                onServer(mc, player -> openOtherRealm(player, 30.5, new MirrorForm(AvernusRealmAspects.INFERNAL.getId(),
-                        List.of(AvernusRealmTraits.BOUNDLESS.getId()))));
+                onServer(mc, player -> {
+                    var temporary = openOtherRealm(player, 44.5, new MirrorForm(AvernusRealmAspects.UMBRAL.getId(), List.of()));
+                    RealmManager.emergencyClose(player.serverLevel(), temporary);
+                    openOtherRealm(player, 24.5, new MirrorForm(AvernusRealmAspects.SILENT.getId(),
+                            List.of(AvernusRealmTraits.ETERNITY.getId())));
+                    openOtherRealm(player, 30.5, new MirrorForm(AvernusRealmAspects.INFERNAL.getId(),
+                            List.of(AvernusRealmTraits.BOUNDLESS.getId())));
+                });
                 next(Stage.OVERLAP);
             }
             case OVERLAP -> {
-                if (realms.all().size() != 2 || ticks < 120) return;
+                if (realms.all().size() != 3 || ticks < 120) return;
                 Realm winner = realms.geometryAt(mc.player, PROBE.getX(), PROBE.getZ(), mc.level.getGameTime());
                 if (winner == null || !winner.hasTrait(AvernusRealmTraits.BOUNDLESS.get())
                         || !meshes.hasLayer(TEST_SECTION, RealmMeshKey.of(winner), RenderType.solid())) return;
+                Avernus.LOGGER.info("CLIENT_REGRESSION mixed bundles PASSED");
                 capture(mc, "overlap");
                 onServer(mc, ClientMigrationScenarios::closeRealms);
                 next(Stage.ISOLATION_OPEN);
@@ -181,8 +194,26 @@ public final class ClientMigrationScenarios {
                 require(mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                         && hit.getBlockPos().equals(WALL), "其他玩家的准星应被真实墙体阻挡");
                 capture(mc, "isolation-observer");
+                double lowerY = realm.height() - 3.0;
+                onServer(mc, player -> player.teleportTo(player.serverLevel(), 9.5, lowerY, 9.5, Set.of(), 0, -30));
+                next(Stage.ISOLATION_BELOW);
+            }
+            case ISOLATION_BELOW -> {
+                if (realms.all().size() != 1 || ticks < 20) return;
+                var realm = realms.all().get(0);
+                if (mc.player.getY() > realm.height() - 2.0) return;
+                require(!RealmEnclosure.active(), "境面下方的摄像机不应被领域包围");
+                require(RealmRenderState.active() && RealmRenderState.hides(WALL), "站在低处的旁观者仍应看见隔绝领域");
+                require(meshes.hasLayer(TEST_SECTION, RealmMeshKey.of(realm), RenderType.solid()), "低处旁观仍应绘制境面网格");
+                require(realms.geometryAt(mc.player, WALL.getX(), WALL.getZ(), mc.level.getGameTime()) == null,
+                        "不能因为低处可见，就让旁观者受到领域碰撞影响");
+                capture(mc, "isolation-below");
+                Avernus.LOGGER.info("CLIENT_REGRESSION isolation below PASSED");
                 onServer(mc, ClientMigrationScenarios::closeRealms);
-                next(Stage.CLOSED);
+                next(Stage.VEIL);
+            }
+            case VEIL -> {
+                if (VEIL.advance(mc, action -> onServer(mc, action), name -> capture(mc, name))) next(Stage.CLOSED);
             }
             case CLOSED -> {
                 if (!realms.isEmpty() || RealmRenderState.active()) return;
@@ -220,6 +251,15 @@ public final class ClientMigrationScenarios {
             }
             case DONE -> { }
         }
+    }
+
+    private static void verifyBufferDisposal() {
+        var builder = new BufferBuilder(4096);
+        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+        RealmBufferPool.release(builder);
+        require(((IMixinBufferBuilder) builder).avernus$buffer() == null, "废弃缓冲的引用未清空");
+        RealmBufferPool.release(builder);
+        Avernus.LOGGER.info("CLIENT_REGRESSION buffer disposal PASSED");
     }
 
     private static void verifyAttributes(ShaderInstance shader, VertexFormat format) {
@@ -295,7 +335,7 @@ public final class ClientMigrationScenarios {
         Avernus.LOGGER.info("CLIENT_REGRESSION geometry PASSED");
     }
 
-    private static void openOtherRealm(ServerPlayer player, double x, MirrorForm form) {
+    private static Realm openOtherRealm(ServerPlayer player, double x, MirrorForm form) {
         var level = player.serverLevel();
         var owner = EntityType.ARMOR_STAND.create(level);
         require(owner != null, "无法创建其他开镜者");
@@ -303,6 +343,9 @@ public final class ClientMigrationScenarios {
         owner.moveTo(x, 64, 12.5, 0, 0);
         level.addFreshEntity(owner);
         require(RealmManager.open(owner, form) == RealmResult.OPENED, "其他开镜者开境失败");
+        var realm = RealmSets.of(level).ownedBy(owner.getUUID());
+        require(realm != null, "开境后应能找到领域");
+        return realm;
     }
 
     private static void closeRealms(ServerPlayer player) {

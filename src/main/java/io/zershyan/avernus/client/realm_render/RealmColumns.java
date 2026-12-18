@@ -67,7 +67,7 @@ final class RealmColumns {
         long time = level.getGameTime();
         List<Candidate> candidates = new ArrayList<>();
         for (Realm realm : RealmSets.of(level).all()) {
-            if (!realm.visibleTo(viewer)) continue;
+            if (!RealmVisibility.visibleToCamera(realm, viewer)) continue;
             Realm.Coverage coverage = realm.coverage(time);
             if (coverage.wave() <= 0.0) continue;
             RealmMeshKey key = RealmMeshKey.of(realm);
@@ -143,13 +143,16 @@ final class RealmColumns {
         int minChunkZ = SectionPos.blockToSectionCoord(Math.max(minZ, (int) Math.floor(Math.max(c.centerZ() - c.radius(), c.sourceZ() - c.wave()))));
         int maxChunkX = SectionPos.blockToSectionCoord(Math.min(maxX - 1, (int) Math.floor(Math.min(c.centerX() + c.radius(), c.sourceX() + c.wave()))));
         int maxChunkZ = SectionPos.blockToSectionCoord(Math.min(maxZ - 1, (int) Math.floor(Math.min(c.centerZ() + c.radius(), c.sourceZ() + c.wave()))));
+        if (minChunkX > maxChunkX || minChunkZ > maxChunkZ) return;
+        var full = new Slice(candidate.style, null);
+        var partial = new Slice(candidate.style, c);
         for (int x = minChunkX; x <= maxChunkX; x++) {
             for (int z = minChunkZ; z <= maxChunkZ; z++) {
                 int relation = c.tile(x * SIZE, z * SIZE, SIZE);
                 if (relation < 0) continue;
                 var slices = tilesByPosition.computeIfAbsent(ChunkPos.asLong(x, z), p -> new ArrayList<>());
                 if (slices.isEmpty() || slices.get(slices.size() - 1).partial != null) {
-                    slices.add(new Slice(candidate.style, relation == 1 ? null : c));
+                    slices.add(relation == 1 ? full : partial);
                 }
             }
         }

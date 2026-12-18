@@ -72,7 +72,7 @@ public final class RealmShaderProvider implements DataProvider {
     }
 
     private static JsonObject mirror(String name, boolean ghost) {
-        var program = program(name, name, List.of("Position", "Color", "UV0", "UV1", "UV2", "Normal"), "Sampler0");
+        var program = program(name, name, List.of("Position", "UV0", "Color", "MirrorState", "Barycentric", "Normal"), "Sampler0");
         blend(program, "srcalpha", ghost ? "one" : "1-srcalpha");
         var uniforms = program.getAsJsonArray("uniforms");
         matrix(uniforms, "ModelViewMat");
@@ -80,10 +80,6 @@ public final class RealmShaderProvider implements DataProvider {
         uniform(uniforms, "ColorModulator", "float", 1, 1, 1, 1);
         uniform(uniforms, "Light0_Direction", "float", 0, 0, 0);
         uniform(uniforms, "Light1_Direction", "float", 0, 0, 0);
-        uniform(uniforms, "FogStart", "float", 0);
-        uniform(uniforms, "FogEnd", "float", 1);
-        uniform(uniforms, "FogColor", "float", 0, 0, 0, 0);
-        uniform(uniforms, "FogShape", "int", 0);
         uniform(uniforms, "GameTime", "float", 0);
         return program;
     }
