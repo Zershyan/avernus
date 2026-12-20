@@ -24,7 +24,7 @@ import java.util.function.DoubleSupplier;
 
 /**
  * 有效世界查询：只在 Mixin 指定的调用路径上替换读到的方块/流体，绝不改写真实世界。
- * 碰撞视图让 H−2 及以下保底为实心；内部视图只消隐 H 及以上、规整 H−1 层，保留下方真实方块效果。
+ * 碰撞视图让 H−2 及以下保底为实心；内部视图同样读取有效地形，不沿用被覆盖位置的原方块。
  */
 public final class RealmPhysics {
     private static final FluidState EMPTY_FLUID = Fluids.EMPTY.defaultFluidState();
@@ -92,7 +92,7 @@ public final class RealmPhysics {
     }
 
     public static BlockState interior(@Nullable Realm realm, BlockPos pos, BlockState real) {
-        if (realm == null || pos.getY() < realm.height() - 1) return real;
+        if (realm == null) return real;
         return RealmTerrain.physicsState(kind(realm, real, pos));
     }
 
@@ -119,5 +119,20 @@ public final class RealmPhysics {
         if (realm == null || pos.getY() < realm.height() - 1) return real;
         if (pos.getY() >= realm.height()) return EMPTY_FLUID;
         return kind(realm, level.getBlockState(pos), pos) == RealmTerrain.Kind.WATER ? RealmTerrain.WATER_FLUID : EMPTY_FLUID;
+    }
+
+    /** 客户端远程玩家不能自行落地检测：领域地板存在时按本地碰撞补齐服务端未同步到的 onGround。 */
+    public static void maintainRemoteGround(Entity entity) {
+        Level level = entity.level();
+        if (!level.isClientSide || entity.isPassenger() || entity.isSpectator() || entity.getDeltaMovement().y > 1.0E-4) return;
+        if (!RealmSets.of(level).anyCovers(entity.getBlockX(), entity.getBlockZ(), level.getGameTime())) return;
+        boolean supported = false;
+        for (var shape : level.getBlockCollisions(entity, entity.getBoundingBox().move(0.0, -0.05, 0.0))) {
+            if (!shape.isEmpty()) {
+                supported = true;
+                break;
+            }
+        }
+        if (supported && !entity.onGround()) entity.setOnGround(true);
     }
 }

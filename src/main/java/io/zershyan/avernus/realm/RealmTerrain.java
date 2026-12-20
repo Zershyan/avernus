@@ -44,7 +44,6 @@ public final class RealmTerrain {
             if (weakWater) return Kind.WATER;
             if (boundless) return Kind.SOLID;
             if (real.isAir()) return Kind.EMPTY;
-            if (isPureFluid(real)) return Kind.WATER;
             return Kind.SOLID;
         }
         if (real.isAir()) return Kind.HIDDEN_SOLID;

@@ -43,6 +43,7 @@
     "avernus.client.MixinEntityRenderDispatcher",
     "avernus.client.MixinEntityRenderer",
     "avernus.client.MixinLevelRenderer",
+    "avernus.client.MixinRemotePlayer",
     "avernus.client.MixinVanillaTerrain",
     "sodium.client.MixinSodiumWorldRenderer",
     "sodium.client.MixinLevelSlice",
