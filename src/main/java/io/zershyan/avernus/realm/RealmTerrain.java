@@ -50,6 +50,11 @@ public final class RealmTerrain {
         return Kind.SOLID;
     }
 
+    public static FluidState fluidState(Realm realm, int y) {
+        return y == realm.height() - 1 && realm.hasTrait(AvernusRealmTraits.WEAK_WATER.get())
+                ? WATER_FLUID : Fluids.EMPTY.defaultFluidState();
+    }
+
     /** 纯流体：流体占据且方块本身无其他形态（水、熔岩等液体方块）。 */
     public static boolean isPureFluid(BlockState state) {
         return state.getBlock() instanceof LiquidBlock;

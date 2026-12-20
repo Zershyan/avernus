@@ -10,12 +10,13 @@ import io.zershyan.avernus.registry.AvernusRealmAspects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -33,25 +34,40 @@ public final class PlayerFeedbackScenarios {
     private static final int TIMEOUT = 400;
     private static final int H = 2;
 
-    private PlayerFeedbackScenarios() {
+    private static Player player(GameTestHelper helper, int y) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setPos(helper.absoluteVec(new Vec3(6.5, y, 8.5)));
+        return player;
     }
 
     @GameTest(template = TEMPLATE, batch = "feedback_jump", timeoutTicks = TIMEOUT)
     public static void jumpIsNotBlockedByOriginalBlockAboveRealm(GameTestHelper helper) {
         floor(helper);
-        helper.setBlock(6, H + 1, 8, Blocks.STONE);
+        fill(helper, Blocks.STONE, 6, H, 9, 6, H + 2, 9);
+        helper.setBlock(6, H, 8, Blocks.LADDER);
+        helper.setBlock(6, H + 1, 8, Blocks.COBWEB);
+        helper.setBlock(6, H + 2, 8, Blocks.STONE);
+        Player player = player(helper, H);
+        player.move(MoverType.SELF, Vec3.ZERO);
+        helper.assertTrue(player.onClimbable(), "开镜前应能攀爬原梯子");
         Realm realm = open(helper);
         helper.startSequence()
                 .thenWaitUntil(() -> assertCovered(helper, realm, 6, 8, 6, 8))
                 .thenExecute(() -> {
                     try {
-                        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(6.5, H, 8.5));
-                        pig.setOnGround(true);
-                        double before = pig.getY();
-                        pig.jumpFromGround();
-                        pig.move(MoverType.SELF, pig.getDeltaMovement());
-                        helper.assertTrue(pig.getY() - before > 0.3,
-                                "领域上方的原方块不应阻挡起跳，实际上升 " + (pig.getY() - before));
+                        helper.assertFalse(player.onClimbable(), "波纹覆盖后不应沿用开镜前缓存的梯子");
+                        player.setOnGround(true);
+                        player.setJumping(true);
+                        player.jumpFromGround();
+                        double start = player.getY();
+                        double peak = start;
+                        for (int tick = 0; tick < 16; tick++) {
+                            player.travel(Vec3.ZERO);
+                            helper.assertFalse(player.isInWall(), "跳过原顶板时不应判为卡墙");
+                            peak = Math.max(peak, player.getY());
+                        }
+                        helper.assertTrue(peak - start > 1.2 && peak - start < 1.3, "原梯子、蛛网或顶板改变了跳高：" + (peak - start));
+                        helper.assertTrue(player.onGround() && Math.abs(player.getY() - start) < 1.0E-5, "应落回境面");
                     } finally {
                         close(helper, realm);
                     }
@@ -63,17 +79,22 @@ public final class PlayerFeedbackScenarios {
         floor(helper);
         helper.setBlock(6, H, 8, Blocks.WATER);
         helper.setBlock(6, H + 1, 8, Blocks.WATER);
+        Player player = player(helper, H);
+        player.setAirSupply(100);
+        player.baseTick();
+        helper.assertTrue(player.isEyeInFluid(FluidTags.WATER) && player.getAirSupply() < 100, "开镜前应在原水中耗氧");
         Realm realm = open(helper);
         helper.startSequence()
                 .thenWaitUntil(() -> assertCovered(helper, realm, 6, 8, 6, 8))
                 .thenExecute(() -> {
                     try {
-                        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(6.5, H, 8.5));
-                        pig.setAirSupply(-19);
-                        pig.baseTick();
-                        helper.assertFalse(pig.isEyeInFluid(FluidTags.WATER),
-                                "领域上方的原水应被消隐，不应让实体窒息");
-                        helper.assertTrue(pig.getAirSupply() > -19, "露出虚拟水面后应恢复氧气");
+                        helper.assertFalse(player.isEyeInFluid(FluidTags.WATER), "波纹覆盖后不应沿用开镜前眼部的积水状态");
+                        float health = player.getHealth();
+                        player.setAirSupply(-19);
+                        for (int tick = 0; tick < 10; tick++) player.baseTick();
+                        helper.assertTrue(player.getAirSupply() > 0 && player.getHealth() == health, "原水中应持续回氧且不受溺水伤害");
+                        helper.assertTrue(!player.isInWater() && player.isFree(0, 0.4, 0), "原水不应再阻碍向上移动");
+                        helper.assertBlockPresent(Blocks.WATER, 6, H + 1, 8);
                     } finally {
                         close(helper, realm);
                     }
@@ -117,9 +138,35 @@ public final class PlayerFeedbackScenarios {
                         helper.assertFalse(helper.getLevel()
                                         .getBlockCollisions(pig, new AABB(wall).deflate(0.01)).iterator().hasNext(),
                                 "未打隔绝境印时，其他生物也应按领域规则无视原方块");
-                        pig.move(MoverType.SELF, new Vec3(1.5, 0.0, 0.0));
+                        helper.assertFalse(pig.getNavigation().isStableDestination(wall.above()), "消隐的石墙不能作为落脚点");
+                        pig.move(MoverType.SELF, new Vec3(1.0, 0.0, 0.0));
+                        helper.assertFalse(pig.isInWall(), "其他生物进入原墙体时不应窒息");
+                        pig.move(MoverType.SELF, new Vec3(1.0, 0.0, 0.0));
                         double expectedX = helper.absoluteVec(new Vec3(5.5, 0.0, 0.0)).x;
                         helper.assertTrue(pig.getX() > expectedX, "其他生物应能穿过被抹平的墙体，实际 x=" + pig.getX());
+                    } finally {
+                        close(helper, realm);
+                    }
+                }).thenSucceed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "feedback_path", timeoutTicks = TIMEOUT)
+    public static void navigationIgnoresOriginalObstaclesAfterPlanning(GameTestHelper helper) {
+        floor(helper);
+        fill(helper, Blocks.CAULDRON, 3, H, 8, 9, H, 8);
+        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new Vec3(6.5, H, 6.5));
+        Realm realm = open(helper);
+        helper.startSequence().thenWaitUntil(() -> assertCovered(helper, realm, 3, 6, 9, 11))
+                .thenExecute(() -> {
+                    try {
+                        var navigation = pig.getNavigation();
+                        BlockPos goal = helper.absolutePos(new BlockPos(6, H, 11));
+                        var path = navigation.createPath(goal, 0);
+                        if (path == null) throw new AssertionError("未找到穿过原障碍的路径");
+                        helper.assertTrue(path.canReach() && navigation.moveTo(path, 1.0), "应能穿过消隐的障碍");
+                        for (int i = 0; i < path.getNodeCount(); i++) {
+                            helper.assertTrue(path.getNode(i).y == goal.getY(), "原炼药锅不应抬高已规划的路点");
+                        }
                     } finally {
                         close(helper, realm);
                     }

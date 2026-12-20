@@ -14,16 +14,16 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** 下一个路点的落脚高度按有效地形计算，否则目标被抬高会触发起跳。 */
+/** 规划后的路点修整、目的地和落脚高度也必须使用同一份有效地形。 */
 @Mixin(PathNavigation.class)
 public abstract class MixinPathNavigation {
     @Shadow
     @Final
     protected Mob mob;
 
-    @WrapOperation(method = "getGroundY", at = @At(value = "INVOKE",
+    @WrapOperation(method = {"getGroundY", "trimPath", "isStableDestination"}, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
-    private BlockState avernus$groundBelow(Level level, BlockPos pos, Operation<BlockState> original) {
+    private BlockState avernus$pathBlock(Level level, BlockPos pos, Operation<BlockState> original) {
         return RealmPhysics.collision(level, mob, pos, original.call(level, pos));
     }
 

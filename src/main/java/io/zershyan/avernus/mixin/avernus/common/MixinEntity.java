@@ -1,10 +1,12 @@
 package io.zershyan.avernus.mixin.avernus.common;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.zershyan.avernus.realm.RealmManager;
 import io.zershyan.avernus.realm.RealmPhysics;
 import io.zershyan.avernus.realm.RealmPresenceTracker;
+import io.zershyan.avernus.realm.RealmSets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -14,18 +16,35 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.fluids.FluidType;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Set;
+import java.util.function.Function;
 
 /** 实体内部状态（窒息、方块内效果、脚下方块、速度/跳跃系数）与流体接触读取有效地形。 */
 @Mixin(Entity.class)
 public abstract class MixinEntity {
+    @Shadow protected Vec3 stuckSpeedMultiplier;
+
+    @Inject(method = "move", at = @At("HEAD"))
+    private void avernus$releaseHiddenBlock(CallbackInfo ci) {
+        if (stuckSpeedMultiplier == Vec3.ZERO) return;
+        Entity entity = (Entity) (Object) this;
+        // 蛛网等方块的减速会留到下次移动，波纹未完全经过时保留境外接触。
+        if (RealmPhysics.coverage(entity, entity.getBoundingBox()) == RealmPhysics.Coverage.FULL) {
+            stuckSpeedMultiplier = Vec3.ZERO;
+        }
+    }
+
     @Inject(method = "teleportTo(DDD)V", at = @At("RETURN"))
     private void avernus$snapPosition(CallbackInfo ci) {
         RealmManager.ownerTeleported((Entity) (Object) this);
@@ -50,9 +69,25 @@ public abstract class MixinEntity {
         }
     }
 
-    @WrapOperation(method = {"checkInsideBlocks", "lambda$isInWall$8", "getBlockSpeedFactor", "getBlockJumpFactor",
-            "getOnPos(F)Lnet/minecraft/core/BlockPos;", "getBlockStateOn", "getBlockStateOnLegacy", "getInBlockState",
-            "move", "lambda$checkFallDamage$3"},
+    @Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
+    private void avernus$checkSuffocation(CallbackInfoReturnable<Boolean> cir) {
+        Entity entity = (Entity) (Object) this;
+        if (entity.noPhysics || RealmPhysics.coverage(entity, entity.getBoundingBox()) == RealmPhysics.Coverage.NONE) return;
+        float width = entity.getBbWidth() * 0.8F;
+        AABB eyes = AABB.ofSize(entity.getEyePosition(), width, 1.0E-6, width);
+        cir.setReturnValue(entity.level().collidesWithSuffocatingBlock(entity, eyes));
+    }
+
+    @ModifyArg(method = "checkFallDamage", at = @At(value = "INVOKE", remap = false,
+            target = "Ljava/util/Optional;map(Ljava/util/function/Function;)Ljava/util/Optional;"))
+    private Function<BlockPos, BlockState> avernus$landingBlock(Function<BlockPos, BlockState> read) {
+        Entity entity = (Entity) (Object) this;
+        Level level = entity.level();
+        return RealmSets.of(level).isEmpty() ? read : pos -> RealmPhysics.interior(level, entity, pos, read.apply(pos));
+    }
+
+    @WrapOperation(method = {"checkInsideBlocks", "getBlockSpeedFactor", "getBlockJumpFactor", "move",
+            "getOnPos(F)Lnet/minecraft/core/BlockPos;", "getBlockStateOn", "getBlockStateOnLegacy"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
     private BlockState avernus$interior(Level level, BlockPos pos, Operation<BlockState> original) {
         return RealmPhysics.interior(level, (Entity) (Object) this, pos, original.call(level, pos));
@@ -84,18 +119,23 @@ public abstract class MixinEntity {
         return RealmPhysics.fluid(level, (Entity) (Object) this, pos, original.call(level, pos));
     }
 
-    @WrapOperation(method = "updateFluidOnEyes", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/Level;getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;"))
-    private FluidState avernus$eyeFluid(Level level, BlockPos pos, Operation<FluidState> original) {
-        var realm = RealmPhysics.eyeFluidRealmAt((Entity) (Object) this, pos);
-        return RealmPhysics.fluid(realm, level, pos, original.call(level, pos));
+    @ModifyReturnValue(method = "getInBlockState", at = @At("RETURN"))
+    private BlockState avernus$feet(BlockState real) {
+        Entity entity = (Entity) (Object) this;
+        return RealmPhysics.interior(entity.level(), entity, entity.blockPosition(), real);
     }
 
-    @WrapOperation(method = "updateFluidOnEyes", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/material/FluidState;getHeight(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"))
-    private float avernus$eyeSurface(FluidState fluid, BlockGetter level, BlockPos pos, Operation<Float> original) {
-        var realm = RealmPhysics.eyeFluidRealmAt((Entity) (Object) this, pos);
-        float height = RealmPhysics.surfaceHeight(realm, level, pos, fluid);
-        return height < 0.0F ? original.call(fluid, level, pos) : height;
+    @ModifyReturnValue(method = "getEyeInFluidType", at = @At("RETURN"), remap = false)
+    private FluidType avernus$eyeFluid(FluidType real) {
+        FluidState effective = RealmPhysics.eyeFluid((Entity) (Object) this);
+        return effective == null ? real : effective.getFluidType();
+    }
+
+    @WrapOperation(method = "isFree(Lnet/minecraft/world/phys/AABB;)Z", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/Level;containsAnyLiquid(Lnet/minecraft/world/phys/AABB;)Z"))
+    private boolean avernus$liquidObstacle(Level level, AABB box, Operation<Boolean> original) {
+        Entity entity = (Entity) (Object) this;
+        return RealmPhysics.coverage(entity, box) == RealmPhysics.Coverage.NONE
+                ? original.call(level, box) : RealmPhysics.containsLiquid(level, entity, box);
     }
 }

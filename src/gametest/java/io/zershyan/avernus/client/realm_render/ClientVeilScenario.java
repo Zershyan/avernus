@@ -1,5 +1,6 @@
 package io.zershyan.avernus.client.realm_render;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.zershyan.avernus.Avernus;
 import io.zershyan.avernus.api.realm.MirrorForm;
@@ -17,6 +18,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -44,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 @EventBusSubscriber(modid = Avernus.MODID, value = Dist.CLIENT)
@@ -136,6 +140,7 @@ public final class ClientVeilScenario {
                 var moments = RealmMoments.collect(level, player, player.position(), 1.0F);
                 require(moments.size() == 1 && moments.getFirst().realm() == own, "重叠时只应显示本人的虚隐演出");
                 if (!ClientMirrorProbe.check("shards", true)) return;
+                checkRemoteGround(level, pos, own.height());
                 capture(mc, "veil-owner");
                 quality = ClientConfig.quality();
                 ClientConfig.QUALITY.set(RealmFxQuality.OFF);
@@ -213,6 +218,29 @@ public final class ClientVeilScenario {
             }
             case DONE -> { }
         }
+    }
+
+    private static void checkRemoteGround(ClientLevel level, BlockPos pos, int height) {
+        var remote = new RemotePlayer(level, new GameProfile(UUID.randomUUID(), "ground-probe"));
+        double x = pos.getX() + 0.5, z = pos.getZ() + 0.5;
+        remote.setPos(x, height, z);
+        remote.setDeltaMovement(0.1, 0.2, 0);
+        remote.setOnGround(false);
+        remote.aiStep();
+        require(remote.onGround() && remote.bob > 0, "远程玩家应在动画采样前落地，不受过期上升速度影响");
+        remote.lerpTo(x, height + 1, z, 0, 0, 2);
+        remote.aiStep();
+        require(!remote.onGround(), "远程玩家插值离地后不得沿用着地状态");
+        remote.lerpTo(x, height, z, 0, 0, 2);
+        remote.aiStep();
+        require(!remote.onGround(), "远程玩家尚在空中不得提前落地");
+        remote.aiStep();
+        require(remote.onGround(), "插值落回虚拟地板时应恢复着地");
+        remote.setPos(x, height - 3, z);
+        remote.setOnGround(false);
+        remote.aiStep();
+        require(!remote.onGround(), "境面以下不应覆盖原版落地状态");
+        Avernus.LOGGER.info("CLIENT_REGRESSION remote_ground PASSED");
     }
 
     private static void wall(ServerPlayer player, boolean place) {
