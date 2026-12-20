@@ -7,11 +7,13 @@ import io.zershyan.avernus.realm.RealmManager;
 import io.zershyan.avernus.realm.RealmPhysics;
 import io.zershyan.avernus.realm.RealmPresenceTracker;
 import io.zershyan.avernus.realm.RealmSets;
+import io.zershyan.avernus.realm.RealmTerrain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -34,6 +36,17 @@ import java.util.function.Function;
 @Mixin(Entity.class)
 public abstract class MixinEntity {
     @Shadow protected Vec3 stuckSpeedMultiplier;
+    @Shadow protected abstract void waterSwimSound();
+
+    @Inject(method = "walkingStepSound", at = @At("HEAD"), cancellable = true)
+    private void avernus$quietMirrorSteps(BlockPos pos, BlockState state, CallbackInfo ci) {
+        if (!((Object) this instanceof Player player)) return;
+        var realm = RealmPhysics.realmAt(player.level(), player, pos);
+        if (realm == null) return;
+        // 原版涉水时会叠加水底方块的脚步声，弱水只保留水声。
+        if (player.isInWater() && !RealmTerrain.fluidState(realm, player.getBlockY()).isEmpty()) waterSwimSound();
+        ci.cancel();
+    }
 
     @Inject(method = "move", at = @At("HEAD"))
     private void avernus$releaseHiddenBlock(CallbackInfo ci) {

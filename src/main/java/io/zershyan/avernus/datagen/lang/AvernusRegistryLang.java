@@ -31,6 +31,11 @@ public class AvernusRegistryLang extends AvernusLang {
 
     @Override
     protected void init() {
+        addFinalEntry("curios.identifier.mirror", "Mirror", "镜子");
+        addFinalEntry("curios.modifiers.mirror", "When in the Mirror slot:", "佩戴镜子时：");
+        addFinalEntry("tag.item.curios.mirror", "Mirror Slot Items", "镜子槽饰品");
+        addFinalEntry(AvernusItems.MIRRORS.location().toLanguageKey("tag.item"), "Mirrors of Avernus", "阿维尔诺之镜");
+
         subtitle(AvernusSounds.MIRROR_THROW, "Mirror flies out", "镜子飞出");
         subtitle(AvernusSounds.SHATTER, "Mirror shatters", "镜子碎裂");
         subtitle(AvernusSounds.EXPAND, "Realm unfolds", "领域展开");

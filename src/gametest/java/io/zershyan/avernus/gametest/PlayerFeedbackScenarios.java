@@ -7,10 +7,15 @@ import io.zershyan.avernus.realm.Realm;
 import io.zershyan.avernus.realm.RealmManager;
 import io.zershyan.avernus.realm.RealmSets;
 import io.zershyan.avernus.registry.AvernusRealmAspects;
+import io.zershyan.avernus.registry.AvernusRealmTraits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.animal.Pig;
@@ -21,10 +26,14 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** 玩家反馈的领域物理回归测试。 */
 @GameTestHolder(Avernus.MODID)
@@ -194,6 +203,65 @@ public final class PlayerFeedbackScenarios {
                 }).thenSucceed();
     }
 
+    @GameTest(template = TEMPLATE, batch = "feedback_steps", timeoutTicks = TIMEOUT)
+    public static void mirrorSilencesOnlyPlayerFootsteps(GameTestHelper helper) {
+        floor(helper);
+        Realm realm = open(helper);
+        helper.startSequence().thenWaitUntil(() -> assertCovered(helper, realm, 6, 8, 9, 8))
+                .thenExecute(() -> {
+                    try {
+                        var sounds = walkSounds(helper, player(helper, H));
+                        helper.assertTrue(sounds.isEmpty(), "镜内不应听到玩家脚步声：" + sounds.stream().map(SoundEvent::getLocation).toList());
+                        Pig pig = helper.spawn(EntityType.PIG, new Vec3(6.5, H, 8.5));
+                        helper.assertTrue(walkSounds(helper, pig).contains(SoundEvents.PIG_STEP), "镜内其他生物的脚步声应保留");
+                    } finally {
+                        close(helper, realm);
+                    }
+                    helper.assertTrue(walkSounds(helper, player(helper, H)).contains(SoundEvents.STONE_STEP), "关镜后应恢复石头脚步声");
+                }).thenSucceed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "feedback_weak_water_steps", timeoutTicks = TIMEOUT)
+    public static void weakWaterKeepsWadingSoundWithoutFootsteps(GameTestHelper helper) {
+        floor(helper);
+        Realm realm = open(helper, AvernusRealmTraits.WEAK_WATER.getId());
+        helper.startSequence().thenWaitUntil(() -> assertCovered(helper, realm, 6, 8, 9, 8))
+                .thenExecute(() -> {
+                    try {
+                        Player player = player(helper, H - 1);
+                        var sounds = walkSounds(helper, player);
+                        helper.assertTrue(player.isInWater(), "玩家应站在弱水底部");
+                        helper.assertTrue(sounds.equals(List.of(SoundEvents.PLAYER_SWIM)),
+                                "弱水中应只有涉水声，不应有水底脚步声：" + sounds.stream().map(SoundEvent::getLocation).toList());
+                    } finally {
+                        close(helper, realm);
+                    }
+                }).thenSucceed();
+    }
+
+    private static List<SoundEvent> walkSounds(GameTestHelper helper, Entity walker) {
+        walker.baseTick();
+        List<SoundEvent> sounds = new ArrayList<>();
+        Consumer<PlayLevelSoundEvent.AtPosition> listener = event -> {
+            var sound = event.getSound();
+            if (sound != null && event.getNewVolume() > 0 && event.getPosition().equals(walker.position())) {
+                sounds.add(sound.value());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        try {
+            Vec3 step = new Vec3(0.25, -0.08, 0);
+            for (int i = 0; i < 8; i++) {
+                walker.setDeltaMovement(step);
+                walker.move(MoverType.SELF, step);
+            }
+            helper.assertTrue(walker.onGround() && walker.moveDist > 1.0F, "应在地面走过一次脚步声触发距离");
+            return sounds;
+        } finally {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+    }
+
     private static void floor(GameTestHelper helper) {
         fill(helper, Blocks.STONE, 0, H - 1, 0, 11, H - 1, 15);
     }
@@ -202,12 +270,12 @@ public final class PlayerFeedbackScenarios {
         for (BlockPos pos : BlockPos.betweenClosed(x0, y0, z0, x1, y1, z1)) helper.setBlock(pos, block);
     }
 
-    private static Realm open(GameTestHelper helper) {
+    private static Realm open(GameTestHelper helper, ResourceLocation... traits) {
         for (Realm stale : List.copyOf(RealmSets.of(helper.getLevel()).all())) {
             RealmManager.emergencyClose(helper.getLevel(), stale);
         }
         ArmorStand owner = helper.spawn(EntityType.ARMOR_STAND, new Vec3(6.5, H, 2.5));
-        MirrorForm form = new MirrorForm(AvernusRealmAspects.UMBRAL.getId(), List.of());
+        MirrorForm form = new MirrorForm(AvernusRealmAspects.UMBRAL.getId(), List.of(traits));
         helper.assertTrue(RealmManager.open(owner, form) == RealmResult.OPENED, "开境失败");
         return RealmManager.find(helper.getLevel().getServer(), owner.getUUID());
     }
