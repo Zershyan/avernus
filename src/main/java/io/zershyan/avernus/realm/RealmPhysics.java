@@ -3,20 +3,23 @@ package io.zershyan.avernus.realm;
 import io.zershyan.avernus.util.mixin.avernus.common.IMixinPathNavigationRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
-import net.minecraft.world.level.pathfinder.NodeEvaluator;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.level.pathfinder.NodeEvaluator;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.DoubleSupplier;
@@ -27,6 +30,7 @@ import java.util.function.DoubleSupplier;
  */
 public final class RealmPhysics {
     private static final FluidState EMPTY_FLUID = Fluids.EMPTY.defaultFluidState();
+    private static final double GROUND_EPSILON = 1.0E-3;
 
     private RealmPhysics() {
     }
@@ -49,32 +53,37 @@ public final class RealmPhysics {
         return set.geometryAt(subject, pos.getX(), pos.getZ(), level.getGameTime());
     }
 
-    /** 眼部流体按眼睛所在层查询，不用脚底高度；境面下紧邻的一层也涉及水面高度。 */
-    public static @Nullable Realm eyeFluidRealmAt(Entity subject, BlockPos pos) {
+    /** 波纹经过或实体移动时，眼部缓存可能仍是上一刻的真实流体。境面以下的实体按眼高独立判断。 */
+    public static @Nullable FluidState eyeFluid(Entity subject) {
         Level level = subject.level();
-        long time = level.getGameTime();
-        for (Realm realm : RealmSets.of(level).all()) {
-            if (pos.getY() >= realm.height() - 2 && realm.reaches(subject) && realm.covers(pos.getX(), pos.getZ(), time)) return realm;
+        RealmSet realms = RealmSets.of(level);
+        if (realms.isEmpty()) return null;
+        double eyeY = subject.getEyeY();
+        int y = Mth.floor(eyeY);
+        for (Realm realm : realms.all()) {
+            if (y < realm.height() - 1 && realm.belowSurface(subject)) continue;
+            if (!realm.reaches(subject) || !realm.covers(subject.getBlockX(), subject.getBlockZ(), level.getGameTime())) continue;
+            FluidState fluid = RealmTerrain.fluidState(realm, y);
+            if (fluid.isEmpty() || eyeY >= (double) y + fluid.getOwnHeight()) return EMPTY_FLUID;
+            if (subject.getVehicle() instanceof Boat boat && !boat.isUnderWater()
+                    && boat.getBoundingBox().minY <= eyeY && eyeY <= boat.getBoundingBox().maxY) return EMPTY_FLUID;
+            return fluid;
         }
         return null;
     }
 
-    private static RealmTerrain.Kind kind(Realm realm, BlockState real, BlockPos pos) {
-        return RealmTerrain.classify(realm, real, pos.getY());
-    }
-
     /** 碰撞、寻路与投射物入地使用的状态。 */
     public static BlockState collision(@Nullable Level level, @Nullable Entity subject, BlockPos pos, BlockState real) {
-        Realm realm = realmAt(level, subject, pos);
-        return realm == null ? real : RealmTerrain.physicsState(kind(realm, real, pos));
+        return interior(level, subject, pos, real);
     }
 
     /** 路点落脚高度：领域内按有效地形计算，否则交回原实现。 */
     public static double floorLevel(Mob mob, BlockPos pos, DoubleSupplier original) {
         Level level = mob.level();
         BlockPos below = pos.below();
-        if (realmAt(level, mob, below) == null) return original.getAsDouble();
-        VoxelShape shape = collision(level, mob, below, level.getBlockState(below)).getCollisionShape(level, below);
+        Realm realm = realmAt(level, mob, below);
+        if (realm == null) return original.getAsDouble();
+        VoxelShape shape = interior(realm, below, level.getBlockState(below)).getCollisionShape(level, below);
         return below.getY() + (shape.isEmpty() ? 0.0 : shape.max(Direction.Axis.Y));
     }
 
@@ -93,46 +102,68 @@ public final class RealmPhysics {
 
     public static BlockState interior(@Nullable Realm realm, BlockPos pos, BlockState real) {
         if (realm == null) return real;
-        return RealmTerrain.physicsState(kind(realm, real, pos));
+        return RealmTerrain.physicsState(RealmTerrain.classify(realm, real, pos.getY()));
     }
 
     public static float surfaceHeight(BlockGetter getter, @Nullable Entity subject, BlockPos pos, FluidState state) {
-        return surfaceHeight(realmAt(levelOf(getter), subject, pos), getter, pos, state);
+        return surfaceHeight(realmAt(levelOf(getter), subject, pos), pos, state);
     }
 
-    /** 仅在虚拟层或紧邻其下的流体表面接管高度；负数表示沿用原实现。 */
-    public static float surfaceHeight(@Nullable Realm realm, BlockGetter getter, BlockPos pos, FluidState state) {
-        if (realm == null || state.isEmpty() || !(state.getType() instanceof FlowingFluid)) return -1.0F;
-        int layer = realm.height() - 1;
-        if (pos.getY() == layer) return state.getOwnHeight();
-        if (pos.getY() != layer - 1) return -1.0F;
-        BlockPos above = pos.above();
-        return kind(realm, getter.getBlockState(above), above) == RealmTerrain.Kind.WATER && state.getType().isSame(Fluids.WATER)
-                ? 1.0F : state.getOwnHeight();
+    /** 弱水上方的原水不能抬高虚拟水面；负数表示沿用原实现。 */
+    public static float surfaceHeight(@Nullable Realm realm, BlockPos pos, FluidState state) {
+        return realm != null && pos.getY() == realm.height() - 1 && state.getType().isSame(Fluids.WATER)
+                ? state.getOwnHeight() : -1.0F;
     }
 
     public static FluidState fluid(@Nullable Level level, @Nullable Entity subject, BlockPos pos, FluidState real) {
-        return level == null ? real : fluid(realmAt(level, subject, pos), level, pos, real);
+        return fluid(realmAt(level, subject, pos), pos, real);
     }
 
-    public static FluidState fluid(@Nullable Realm realm, BlockGetter level, BlockPos pos, FluidState real) {
-        if (realm == null || pos.getY() < realm.height() - 1) return real;
-        if (pos.getY() >= realm.height()) return EMPTY_FLUID;
-        return kind(realm, level.getBlockState(pos), pos) == RealmTerrain.Kind.WATER ? RealmTerrain.WATER_FLUID : EMPTY_FLUID;
+    public static FluidState fluid(@Nullable Realm realm, BlockPos pos, FluidState real) {
+        return realm == null ? real : RealmTerrain.fluidState(realm, pos.getY());
     }
 
-    /** 客户端远程玩家不能自行落地检测：领域地板存在时按本地碰撞补齐服务端未同步到的 onGround。 */
-    public static void maintainRemoteGround(Entity entity) {
-        Level level = entity.level();
-        if (!level.isClientSide || entity.isPassenger() || entity.isSpectator() || entity.getDeltaMovement().y > 1.0E-4) return;
-        if (!RealmSets.of(level).anyCovers(entity.getBlockX(), entity.getBlockZ(), level.getGameTime())) return;
+    public enum Coverage { NONE, PARTIAL, FULL }
+
+    public static Coverage coverage(Entity subject, AABB box) {
+        Level level = subject.level();
+        RealmSet realms = RealmSets.of(level);
+        if (realms.isEmpty()) return Coverage.NONE;
+        long time = level.getGameTime();
+        boolean covered = false, exposed = false;
+        int maxX = Mth.floor(box.maxX - 1.0E-7), maxZ = Mth.floor(box.maxZ - 1.0E-7);
+        for (int x = Mth.floor(box.minX + 1.0E-7); x <= maxX; x++) {
+            for (int z = Mth.floor(box.minZ + 1.0E-7); z <= maxZ; z++) {
+                if (realms.geometryAt(subject, x, z, time) == null) exposed = true;
+                else covered = true;
+                if (covered && exposed) return Coverage.PARTIAL;
+            }
+        }
+        return covered ? Coverage.FULL : Coverage.NONE;
+    }
+
+    public static boolean containsLiquid(Level level, Entity subject, AABB box) {
+        for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ),
+                Mth.ceil(box.maxX) - 1, Mth.ceil(box.maxY) - 1, Mth.ceil(box.maxZ) - 1)) {
+            if (!fluid(level, subject, pos, level.getFluidState(pos)).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** 远程玩家的位置和速度独立插值，着地只看插值后的脚底支撑。 */
+    public static void maintainRemoteGround(Player player) {
+        Level level = player.level();
+        AABB box = player.getBoundingBox();
+        if (!level.isClientSide || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()
+                || coverage(player, box) == Coverage.NONE || player.isSpectator()) return;
+        AABB feet = new AABB(box.minX, box.minY - GROUND_EPSILON, box.minZ, box.maxX, box.minY + GROUND_EPSILON, box.maxZ);
         boolean supported = false;
-        for (var shape : level.getBlockCollisions(entity, entity.getBoundingBox().move(0.0, -0.05, 0.0))) {
-            if (!shape.isEmpty()) {
+        for (VoxelShape shape : level.getCollisions(player, feet)) {
+            if (!shape.isEmpty() && shape.max(Direction.Axis.Y) <= feet.maxY) {
                 supported = true;
                 break;
             }
         }
-        if (supported && !entity.onGround()) entity.setOnGround(true);
+        if (player.onGround() != supported) player.setOnGround(supported);
     }
 }

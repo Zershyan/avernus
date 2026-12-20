@@ -22,13 +22,13 @@ public abstract class MixinCamera {
 
     @WrapOperation(method = "getFluidInCamera", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/material/FluidState;getHeight(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"))
     private float avernus$surface(FluidState fluid, BlockGetter level, BlockPos pos, Operation<Float> original) {
-        float height = RealmPhysics.surfaceHeight(RealmVisibility.visibleAt(level, entity, pos), level, pos, fluid);
+        float height = RealmPhysics.surfaceHeight(RealmVisibility.visibleAt(level, entity, pos), pos, fluid);
         return height < 0.0F ? original.call(fluid, level, pos) : height;
     }
     @WrapOperation(method = "getFluidInCamera", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/BlockGetter;getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;"))
     private FluidState avernus$fluid(BlockGetter level, BlockPos pos, Operation<FluidState> original) {
-        return RealmPhysics.fluid(RealmVisibility.visibleAt(level, entity, pos), level, pos, original.call(level, pos));
+        return RealmPhysics.fluid(RealmVisibility.visibleAt(level, entity, pos), pos, original.call(level, pos));
     }
 
     @WrapOperation(method = {"getFluidInCamera", "getBlockAtCamera"}, at = @At(value = "INVOKE",
