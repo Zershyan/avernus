@@ -17,7 +17,7 @@ public class AvernusKeyLang extends AvernusLang {
     public static final MutableComponent Resource = entry(Avernus.MODID + ".resources", "Avernus Resources", "厄渊资源");
 
     public static final String KeyCategory = entryString(KEY + "category", "Avernus", "厄渊");
-    public static final String KeyToggleRealm = entryString(KEY + "toggle_realm", "Toggle Worn Mirror Realm", "开关胸饰镜领域");
+    public static final String KeyToggleRealm = entryString(KEY + "toggle_realm", "Toggle Realm (Mirror Slot)", "开关领域（镜子槽）");
 
     public static final MutableComponent CreativeTab = entry("itemGroup." + Avernus.MODID, "Avernus", "厄渊之境");
 
@@ -39,7 +39,7 @@ public class AvernusKeyLang extends AvernusLang {
     public static final MutableComponent TooltipUse = entry(TOOLTIP + "use",
             "Use to open or close your realm", "右键开启或关闭自己的领域");
     public static final LazyComponent TooltipCurioKey = entryLazy(TOOLTIP + "curio_key",
-            "Worn as body charm: press %s to toggle", "佩戴于胸饰：按 %s 开关领域");
+            "Equipped in the Mirror slot: Toggle realm (%s)", "装备在镜子槽时：开关领域（%s）");
     public static final MutableComponent TooltipUnbound = entry(TOOLTIP + "unbound", "Unbound", "未绑定");
     public static final MutableComponent TooltipSigilUsage = entry(TOOLTIP + "sigil_usage",
             "Smithing table: leave the template empty to engrave it into a mirror; a feather removes it",
