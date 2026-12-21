@@ -1,8 +1,5 @@
 #version 150
 
-#moj_import <light.glsl>
-#moj_import <fog.glsl>
-
 in vec3 Position;
 in vec4 Color;
 in vec2 UV0;
@@ -27,8 +24,8 @@ void main() {
     vec3 pos = Position + ChunkOffset;
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
 
-    vertexDistance = fog_distance(pos, FogShape);
-    lightColor = minecraft_sample_lightmap(Sampler2, UV2);
+    vertexDistance = FogShape == 0 ? length(pos) : max(length(pos.xz), abs(pos.y));
+    lightColor = texture(Sampler2, clamp(vec2(UV2), 8.0, 248.0) / 256.0);
     vertexColor = Color;
     texCoord0 = UV0;
     terrainPos = Position;

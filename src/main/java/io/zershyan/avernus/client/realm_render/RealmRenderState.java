@@ -1,6 +1,7 @@
 package io.zershyan.avernus.client.realm_render;
 
 import io.zershyan.avernus.realm.RealmSets;
+import io.zershyan.avernus.registry.AvernusShaders;
 import io.zershyan.avernus.util.mixin.avernus.client.IMixinViewArea;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
@@ -90,6 +91,7 @@ public final class RealmRenderState {
     }
 
     public static void prepareSodium(ClientLevel level, Camera camera) {
+        if (!AvernusShaders.terrainReady()) return;
         boolean wasActive = active();
         updateColumns(level, camera, Minecraft.getInstance().options.getEffectiveRenderDistance());
         if (wasActive && !active()) MESHES.reset();
@@ -97,6 +99,7 @@ public final class RealmRenderState {
     }
 
     public static void prepare(ClientLevel level, ViewArea view, Camera camera, Frustum frustum, List<RenderSection> vanilla) {
+        if (!AvernusShaders.terrainReady()) return;
         boolean wasActive = active();
         BlockPos center = updateColumns(level, camera, view.getViewDistance());
         DRAW.clear();
