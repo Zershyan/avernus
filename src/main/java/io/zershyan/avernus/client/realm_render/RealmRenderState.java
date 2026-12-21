@@ -1,6 +1,7 @@
 package io.zershyan.avernus.client.realm_render;
 
 import io.zershyan.avernus.realm.RealmSets;
+import io.zershyan.avernus.registry.AvernusShaders;
 import io.zershyan.avernus.util.mixin.avernus.client.IMixinViewArea;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -74,6 +75,7 @@ public final class RealmRenderState {
     }
 
     public static void prepare(ClientLevel level, ViewArea view, Camera camera, Frustum frustum, List<ChunkRenderDispatcher.RenderChunk> vanilla) {
+        if (!AvernusShaders.terrainReady()) return;
         boolean wasActive = active();
         BlockPos center = updateColumns(level, camera);
         DRAW.clear();
@@ -119,6 +121,7 @@ public final class RealmRenderState {
 
     /** Embeddium 没有可用的原版 RenderChunk，境面只需要分区坐标和自己的 VBO。 */
     public static void prepareEmbeddium(ClientLevel level, Camera camera) {
+        if (!AvernusShaders.terrainReady()) return;
         boolean wasActive = active();
         updateColumns(level, camera);
         if (wasActive && !active()) MESHES.reset();

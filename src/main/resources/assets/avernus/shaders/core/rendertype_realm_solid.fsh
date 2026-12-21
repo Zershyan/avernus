@@ -1,14 +1,10 @@
 #version 150
 
-#moj_import <fog.glsl>
 #moj_import <avernus:realm.glsl>
 
 uniform sampler2D Sampler0;
 
 uniform vec4 ColorModulator;
-uniform float FogStart;
-uniform float FogEnd;
-uniform vec4 FogColor;
 
 in float vertexDistance;
 in vec4 vertexColor;
@@ -24,5 +20,5 @@ void main() {
         discard;
     }
     vec4 color = texture(Sampler0, texCoord0) * vec4(vertexColor.rgb, RealmMeshMode == 2 ? 1.0 : vertexColor.a) * lightColor * ColorModulator;
-    fragColor = linear_fog(color, vertexDistance, FogStart, FogEnd, FogColor);
+    fragColor = realm_fog(color, vertexDistance);
 }

@@ -1,5 +1,6 @@
 package io.zershyan.avernus.registry;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.zershyan.avernus.Avernus;
@@ -8,29 +9,28 @@ import io.zershyan.avernus.client.mirror.MirrorSolid;
 import io.zershyan.avernus.client.realm_render.RealmEnvironment;
 import io.zershyan.avernus.client.realm_render.RealmRenderState;
 import io.zershyan.avernus.client.realm_render.RealmVisuals;
-import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterShadersEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * 领域客户端渲染资源：区块 Shader、特效 Shader 与境相外观重载。
- * 区块 Shader 在原版区块图层上叠加领域覆盖裁剪，按图层一一对应，加载失败即报错；特效 Shader 加载失败只降级。
- */
+import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
+
+/** 领域地形、特效着色器与境相外观重载。 */
 public final class AvernusShaders {
     private static final Map<String, RenderType> LAYERS = Map.of(
             "solid", RenderType.solid(),
             "cutout_mipped", RenderType.cutoutMipped(),
             "cutout", RenderType.cutout(),
             "translucent", RenderType.translucent());
-    private static final Map<RenderType, ShaderInstance> REALM_CHUNK = new ConcurrentHashMap<>();
+    private static volatile Map<RenderType, ShaderInstance> realmChunks = Map.of();
 
     public enum Effect {
         POST_FOG("realm_post_fog", DefaultVertexFormat.POSITION),
@@ -59,28 +59,51 @@ public final class AvernusShaders {
     private AvernusShaders() {
     }
 
-    public static @Nullable ShaderInstance realmChunk(RenderType layer) {
-        return REALM_CHUNK.get(layer);
+    public static boolean terrainReady() {
+        return !realmChunks.isEmpty();
     }
 
-    private static void register(RegisterShadersEvent event) throws IOException {
+    public static @Nullable ShaderInstance realmChunk(RenderType layer) {
+        return realmChunks.get(layer);
+    }
+
+    private static void register(RegisterShadersEvent event) {
+        realmChunks = Map.of();
+        Map<RenderType, ShaderInstance> loaded = new HashMap<>();
         for (var entry : LAYERS.entrySet()) {
-            RenderType layer = entry.getValue();
-            event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                            Avernus.id("rendertype_realm_" + entry.getKey()), DefaultVertexFormat.BLOCK), shader -> {
-                REALM_CHUNK.put(layer, shader);
-                if (layer == RenderType.cutout()) REALM_CHUNK.put(RenderType.tripwire(), shader);
+            var shader = load(event, "rendertype_realm_" + entry.getKey(), DefaultVertexFormat.BLOCK);
+            if (shader == null) break;
+            event.registerShader(shader, instance -> {
+                loaded.put(entry.getValue(), instance);
+                // 裁剪和补绘必须成套启用，不能只替换部分地形图层。
+                if (loaded.size() == LAYERS.size()) {
+                    loaded.put(RenderType.tripwire(), loaded.get(RenderType.cutout()));
+                    realmChunks = Map.copyOf(loaded);
+                }
             });
         }
         for (Effect effect : Effect.values()) {
             effect.shader = null;
-            try {
-                event.registerShader(new ShaderInstance(event.getResourceProvider(), Avernus.id(effect.path), effect.format),
-                        shader -> effect.shader = shader);
-            } catch (IOException e) {
-                Avernus.LOGGER.error("领域特效 Shader {} 加载失败，相关特效已停用", effect.path, e);
-            }
+            var shader = load(event, effect.path, effect.format);
+            if (shader != null) event.registerShader(shader, instance -> effect.shader = instance);
         }
+    }
+
+    private static @Nullable ShaderInstance load(RegisterShadersEvent event, String path, VertexFormat format) {
+        ShaderInstance shader;
+        try {
+            shader = new ShaderInstance(event.getResourceProvider(), Avernus.id(path), format);
+        } catch (IOException | RuntimeException e) {
+            Avernus.LOGGER.warn("着色器 {} 加载失败，本次重载停用相关渲染", path, e);
+            return null;
+        }
+        // 原版链接失败只记录日志，不能把未链接的程序交给绘制阶段。
+        if (GlStateManager.glGetProgrami(shader.getId(), GL_LINK_STATUS) == 0) {
+            shader.close();
+            Avernus.LOGGER.warn("着色器 {} 链接失败，本次重载停用相关渲染", path);
+            return null;
+        }
+        return shader;
     }
 
     private static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
@@ -94,12 +117,6 @@ public final class AvernusShaders {
 
     public static void doRegister(IEventBus modBus) {
         modBus.addListener(AvernusShaders::registerReloadListeners);
-        modBus.addListener((RegisterShadersEvent event) -> {
-            try {
-                register(event);
-            } catch (IOException e) {
-                throw new IllegalStateException("领域区块 Shader 加载失败", e);
-            }
-        });
+        modBus.addListener(AvernusShaders::register);
     }
 }

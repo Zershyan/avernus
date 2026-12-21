@@ -9,6 +9,15 @@ uniform vec3 ChunkOffset;
 // 境内封闭：xy 为相对摄像机的圆心，z 为半径，z < 0 表示未封闭；A 为领域圆柱，B 为波面圆盘
 uniform vec4 RealmEncloseA;
 uniform vec4 RealmEncloseB;
+uniform float FogStart;
+uniform float FogEnd;
+uniform vec4 FogColor;
+
+vec4 realm_fog(vec4 color, float distanceToCamera) {
+    if (distanceToCamera <= FogStart) return color;
+    float opacity = distanceToCamera >= FogEnd ? 1.0 : smoothstep(FogStart, FogEnd, distanceToCamera);
+    return vec4(mix(color.rgb, FogColor.rgb, opacity * FogColor.a), color.a);
+}
 
 ivec4 realm_column(ivec3 cell) {
     ivec2 p = cell.xz;

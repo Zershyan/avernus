@@ -88,6 +88,7 @@ public final class ClientMigrationScenarios {
         Minecraft mc = Minecraft.getInstance();
         try {
             if (!created && mc.getOverlay() == null && (mc.screen instanceof TitleScreen || mc.screen instanceof AccessibilityOnboardingScreen)) {
+                if (!ClientShaderProbe.ready(mc)) return;
                 created = true;
                 mc.options.onboardAccessibility = false;
                 mc.options.pauseOnLostFocus = false;

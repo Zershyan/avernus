@@ -1,7 +1,5 @@
 #version 150
 
-#moj_import <light.glsl>
-
 in vec3 Position;
 in vec2 UV0;
 in vec4 Color;
@@ -25,7 +23,8 @@ void main() {
     vec4 view = ModelViewMat * vec4(Position, 1.0);
     gl_Position = ProjMat * view;
     viewPos = view.xyz;
-    shade = minecraft_mix_light(Light0_Direction, Light1_Direction, Normal, vec4(1.0)).r;
+    float direct = max(dot(Normal, normalize(Light0_Direction)), 0.0) + max(dot(Normal, normalize(Light1_Direction)), 0.0);
+    shade = min(0.4 + 0.6 * direct, 1.0);
     glow = Color;
     texCoord0 = UV0;
     vec2 b = vec2(Barycentric) / 255.0;
